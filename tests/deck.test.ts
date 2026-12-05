@@ -164,3 +164,32 @@ describe('deck effects', () => {
     vi.useRealTimers();
   });
 });
+
+describe('saved loops', () => {
+  it('saves the current loop on an empty pad, recalls it later, and survives a reload', () => {
+    const d = loaded();
+    let saved = 0;
+    d.onCuesChanged = () => saved++;
+    d.savedLoop(0); // nothing to save yet
+    expect(d.savedLoops[0]).toBeNull();
+    d.seek(10.2);
+    d.beatloop(4); // 10 … 12
+    d.savedLoop(0);
+    expect(d.savedLoops[0]).toEqual({ start: 10, end: 12, beats: 4 });
+    expect(saved).toBe(1);
+    d.exitLoop();
+    d.seek(50);
+    d.savedLoop(0); // recall: jump in and loop
+    expect(d.loopActive).toBe(true);
+    expect(d.loop).toMatchObject({ start: 10, end: 12 });
+    expect(d.time).toBe(10);
+    d.savedLoop(0); // again: exit
+    expect(d.loopActive).toBe(false);
+
+    const again = loaded();
+    again.load({ id: 't', title: 't', artist: '' }, buffer(120), d.serialize());
+    expect(again.savedLoops[0]).toEqual({ start: 10, end: 12, beats: 4 });
+    again.clearSavedLoop(0);
+    expect(again.savedLoops[0]).toBeNull();
+  });
+});

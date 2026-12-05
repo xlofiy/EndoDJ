@@ -72,6 +72,15 @@
         <div id="lib-main">
           <div id="lib-toolbar">
             <input id="lib-search" type="search" placeholder="Search title, artist, BPM…" />
+            <span id="lib-filter" class="lib-filter">
+              <label title="BPM range (leave empty for no limit)">BPM <input id="f-bpm-min" type="number" min="40" max="300" step="1" placeholder="min" /> –
+                <input id="f-bpm-max" type="number" min="40" max="300" step="1" placeholder="max" /></label>
+              <label title="Also match half / double time (87 BPM counts as 174)"><input id="f-hd" type="checkbox" checked /> ½×</label>
+              <select id="f-key" title="Key filter"></select>
+              <button id="f-like-0" title="Tracks that mix with deck A: BPM within ±6 % and a key that fits">≈A</button>
+              <button id="f-like-1" title="Tracks that mix with deck B: BPM within ±6 % and a key that fits">≈B</button>
+              <button id="f-clear" title="Clear the filters" hidden>✕</button>
+            </span>
             <button id="add-folder-btn">Add folder</button>
             <button id="add-files-btn">Add files</button>
             <input id="file-input" type="file" accept="audio/*" multiple hidden />

@@ -1567,3 +1567,24 @@ body.lowfx .sun::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* library filters: BPM range + key */
+.lib-filter {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+}
+.lib-filter[hidden] {
+  display: none;
+}
+.lib-filter label {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.lib-filter input[type='number'] {
+  width: 52px;
+}
+.lib-filter select {
+  max-width: 116px;
+}

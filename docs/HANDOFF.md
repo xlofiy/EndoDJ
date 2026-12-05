@@ -117,6 +117,10 @@ FX → history → automix crossfade), with no console errors:
   MP3/FLAC/M4A); loudness measured in the analysis worker (`src/audio/loudness.ts`, tested) and applied as TRIM on
   load (Settings → Audio → Auto-gain, `endodj.autogain`). Existing libraries are re-analysed once in the
   background for loudness and tags (`TrackRecord.loudness`, `tagged`).
+- **Session 11**: saved loops per track (`Deck.savedLoop` / `clearSavedLoop`, `TrackRecord.savedLoops`, pad mode
+  "Saved loop", controls `deckN.savedloopN` / `savedloopClearN`, tested); beat-grid editing (`nudgeGrid`, `downbeatAt`,
+  `tapBpm` in mixmath, tested; ◂ ▸ TAP and click-to-type BPM; GRID and BPM changes now keep bar alignment);
+  library filters (`src/library/filters.ts`, tested: BPM range with half/double, Camelot or fits-deck key, ≈A/≈B).
 - **Fixes**: BPM low-band ripple (40-60 Hz kicks could pull the tempo to 3/4); a track loaded while
   background analysis ran lost its beat grid; Web Audio low/high-pass Q is in dB.
 

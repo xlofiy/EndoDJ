@@ -18,7 +18,7 @@ import { withNameHint } from '../loops/catalog';
 import { parseKey } from '../audio/key';
 import { extractArtwork, extractTags, type Artwork, type Tags } from '../library/artwork';
 import { autoGainDb } from '../audio/loudness';
-import { trimDbToKnob } from '../audio/mixmath';
+import { downbeatAt, nudgeGrid, trimDbToKnob } from '../audio/mixmath';
 import { Sampler } from './sampler';
 import { LOOP_PREFIX } from './suggest';
 
@@ -179,6 +179,7 @@ export class App {
     deck.load({ id: rec.id, title: (fromTags && tags.title) || rec.title, artist: (fromTags && tags.artist) || rec.artist }, buffer, {
       cuePoint: rec.cuePoint,
       hotcues: rec.hotcues,
+      savedLoops: rec.savedLoops,
     });
     this.loggedPlay[deckIndex] = null;
     const loudnessKnown = rec.loudness !== undefined;
@@ -309,19 +310,28 @@ export class App {
   }
 
   /** Correct a deck's BPM (e.g. halve/double) and store it. */
+  /** Set an exact BPM (typed, tapped, ½ / ×2), keeping the downbeat where it is. */
   async setDeckBpm(deck: Deck, bpm: number): Promise<void> {
-    if (!deck.track || !deck.grid || bpm <= 0) return;
-    deck.setAnalysis({ bpm, firstBeat: deck.grid.firstBeat % (60 / bpm) }, null);
-    await this.library.update(deck.track.id, { bpm, firstBeat: deck.grid?.firstBeat ?? 0 });
+    if (!deck.track || !(bpm >= 40 && bpm <= 300)) return;
+    await this.setGrid(deck, nudgeGrid({ bpm, firstBeat: 0 }, deck.grid?.firstBeat ?? 0));
+  }
+
+  /** Move the beat grid by `sec` (fine-tuning when the lines sit before / after the kicks). */
+  async nudgeGrid(deck: Deck, sec: number): Promise<void> {
+    if (deck.grid) await this.setGrid(deck, nudgeGrid(deck.grid, sec));
+  }
+
+  private async setGrid(deck: Deck, grid: { bpm: number; firstBeat: number }): Promise<void> {
+    if (!deck.track) return;
+    deck.setAnalysis(grid, null);
+    this.engine.fx.updateParams();
+    if (this.library.tracks.has(deck.track.id)) await this.library.update(deck.track.id, { bpm: grid.bpm, firstBeat: grid.firstBeat, bpmConfidence: 1 });
   }
 
   /** Move the beat grid so that a beat falls on the current play position. */
+  /** Put a downbeat (bar line) at the playhead. */
   async setGridHere(deck: Deck): Promise<void> {
-    if (!deck.track || !deck.grid) return;
-    const beat = 60 / deck.grid.bpm;
-    const firstBeat = ((deck.time % beat) + beat) % beat;
-    deck.setAnalysis({ bpm: deck.grid.bpm, firstBeat }, null);
-    await this.library.update(deck.track.id, { firstBeat });
+    if (deck.grid) await this.setGrid(deck, downbeatAt(deck.grid.bpm, deck.time));
   }
 
   // ------------------------------------------------------------------ control dispatch
@@ -401,6 +411,10 @@ export class App {
       } else if (action.startsWith('hotcue')) {
         if (press) deck.hotcueDown(num('hotcue'));
         else if (release) deck.hotcueUp(num('hotcue'));
+      } else if (action.startsWith('savedloopClear')) {
+        if (press) deck.clearSavedLoop(num('savedloopClear'));
+      } else if (action.startsWith('savedloop')) {
+        if (press) deck.savedLoop(num('savedloop'));
       } else if (action.startsWith('beatloop')) {
         if (press) deck.beatloop(BEATLOOP_PAD_SIZES[num('beatloop')] ?? 4);
       } else if (action.startsWith('beatjump')) {

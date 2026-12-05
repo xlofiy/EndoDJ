@@ -15,6 +15,8 @@ export interface TrackRecord {
   key?: string;
   cuePoint: number;
   hotcues: (number | null)[];
+  /** loops saved on the pads */
+  savedLoops?: ({ start: number; end: number; beats: number | null } | null)[];
   addedAt: number;
   playCount: number;
   lastPlayed: number;

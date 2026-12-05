@@ -311,6 +311,9 @@ export const GUIDES: Guide[] = [
       <li><b>PARTS</b> cuts parts of the track: BASS (kick + bass), VOCAL (the centre of the mids, where lead vocals
         sit), INSTRU (the stereo sides) and HATS (highs). It is a frequency and stereo split, not AI stem
         separation, so a centred synth also goes with VOCAL.</li>
+      <li><b>Beat grid</b>: if the grid lines sit before or after the kicks, nudge them with <b>◂ ▸</b> next to the BPM
+        (10 ms, Shift: 1 ms). <b>GRID</b> puts a bar line at the playhead, <b>TAP</b> sets the BPM from your taps, and a
+        click on the BPM lets you type it. Changes are saved with the track.</li>
       <li><b>REV</b> plays backwards. <b>Q</b> (quantize) snaps cues and loops to the beat grid.</li>
     </ul>`,
   },
@@ -351,6 +354,8 @@ export const GUIDES: Guide[] = [
     figure: loopSvg,
     caption: 'Loops snap to the beat grid; halve, double and beat jump keep them in time.',
     body: `<ul>
+      <li><b>Saved loop</b> pad mode: with a loop running, press an empty pad to save it with the track; press a saved
+        pad to jump into its loop (again to leave it). Shift-click or right-click clears a pad.</li>
       <li><b>Hot cues</b>: press an empty pad to set it, press again to jump there. Right-click (or SHIFT + pad on the
         controller) clears it. Hot cues are saved with the track.</li>
       <li><b>LOOP 1/4 … 32</b> starts a loop of that many beats on the current beat. Press again to leave it.</li>
@@ -441,6 +446,9 @@ export const GUIDES: Guide[] = [
     figure: libraryFlowSvg,
     caption: 'How music moves through EndoDJ.',
     body: `<ul>
+      <li><b>Filters</b> next to the search box: a BPM range (½× also counts half / double time) and a key — a Camelot
+        code or <b>Fits deck A / B</b>. <b>≈A</b> / <b>≈B</b> show what mixes with that deck (±6 % BPM, fitting key);
+        <b>✕</b> clears.</li>
       <li>Search finds titles, artists and BPMs. Click a column header to sort (Key sorts around the Camelot wheel).</li>
       <li><b>+ New playlist</b> makes a setlist. Drag tracks onto it from All tracks, and reorder with ↑ ↓.</li>
       <li><b>Folders</b> lists the sub-folders of your music folder (your genres). Click one to see only its tracks.</li>

@@ -20,9 +20,13 @@ export interface DeckTrack {
   artist: string;
 }
 
+export type LoopRange = { start: number; end: number; beats: number | null };
+
 export interface DeckPersistedState {
   cuePoint: number;
   hotcues: (number | null)[];
+  /** loops saved on the pads (per track) */
+  savedLoops: (LoopRange | null)[];
 }
 
 type Listener = () => void;
@@ -54,7 +58,8 @@ export class Deck {
 
   cuePoint = 0;
   hotcues: (number | null)[] = new Array(HOTCUE_COUNT).fill(null);
-  loop: { start: number; end: number; beats: number | null } | null = null;
+  loop: LoopRange | null = null;
+  savedLoops: (LoopRange | null)[] = Array.from({ length: HOTCUE_COUNT }, () => null);
   loopActive = false;
   private pendingLoopIn: number | null = null;
 
@@ -133,6 +138,7 @@ export class Deck {
     this.pendingLoopIn = null;
     this.cuePoint = saved?.cuePoint ?? 0;
     this.hotcues = Array.from({ length: HOTCUE_COUNT }, (_, i) => saved?.hotcues?.[i] ?? null);
+    this.savedLoops = Array.from({ length: HOTCUE_COUNT }, (_, i) => saved?.savedLoops?.[i] ?? null);
     this.synced = false;
     this.key = null;
     this.keyShift = 0;
@@ -629,6 +635,40 @@ export class Deck {
   }
 
   serialize(): DeckPersistedState {
-    return { cuePoint: this.cuePoint, hotcues: [...this.hotcues] };
+    return { cuePoint: this.cuePoint, hotcues: [...this.hotcues], savedLoops: this.savedLoops.map((l) => (l ? { ...l } : null)) };
+  }
+
+  // ------------------------------------------------------------------ saved loops
+
+  /**
+   * Saved-loop pad: an empty pad saves the current loop; a saved pad jumps into its loop and
+   * loops it (pressed again while it loops: exit the loop).
+   */
+  savedLoop(i: number): void {
+    if (!this.audio || i < 0 || i >= HOTCUE_COUNT) return;
+    const s = this.savedLoops[i];
+    if (!s) {
+      if (!this.loop) return;
+      this.savedLoops[i] = { ...this.loop };
+      this.onCuesChanged?.(this);
+      this.emit();
+      return;
+    }
+    if (this.loopActive && this.loop && this.loop.start === s.start && this.loop.end === s.end) {
+      this.exitLoop();
+      return;
+    }
+    this.loop = { ...s };
+    this.loopActive = true;
+    this.applyLoop();
+    if (this.time < s.start || this.time >= s.end) this.seek(s.start);
+    this.emit();
+  }
+
+  clearSavedLoop(i: number): void {
+    if (!this.savedLoops[i]) return;
+    this.savedLoops[i] = null;
+    this.onCuesChanged?.(this);
+    this.emit();
   }
 }

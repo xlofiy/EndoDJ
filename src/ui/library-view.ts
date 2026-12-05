@@ -10,6 +10,8 @@ import type { TrackRecord } from '../library/db';
 import { formatDuration, toCSV, toM3U, toText, type ExportTrack } from '../library/export';
 import { AUTOMIX_ID, HISTORY_ID, Library } from '../library/library';
 import { folderTree, inFolder, type Folder } from '../library/folders';
+import { isFiltering, matchesFilter, NO_FILTER, type TrackFilter } from '../library/filters';
+import { keyName } from '../audio/key';
 
 export const LOOPLAB_VIEW = '__looplab__';
 /** view id prefix for a music sub-folder */
@@ -79,6 +81,10 @@ export class LibraryView {
   private renderedRange = '';
   private scheduled = false;
   private genre: Genre | 'All' = 'All';
+  private filter: TrackFilter = { ...NO_FILTER };
+  /** deck keys the "fits deck A/B" filter used last (re-filter when they change) */
+  private filterKeys = '';
+
   /** Automix view tab */
   private amTab: 'queue' | 'suggest' = 'queue';
   /** Suggestions: deck the user picked to match (null = automatic), the track matched, and why each row matches */
@@ -122,8 +128,50 @@ export class LibraryView {
     }
   }
 
+  private deckKeys(): { A: string | null; B: string | null } {
+    const k = this.app.engine.decks.map((d) => (d.effectiveKey ? keyName(d.effectiveKey) : null));
+    return { A: k[0], B: k[1] };
+  }
+
+  private initFilters(): void {
+    const min = el<HTMLInputElement>('#f-bpm-min');
+    const max = el<HTMLInputElement>('#f-bpm-max');
+    const hd = el<HTMLInputElement>('#f-hd');
+    const key = el<HTMLSelectElement>('#f-key');
+    const camelots = Array.from({ length: 12 }, (_, i) => [`${i + 1}A`, `${i + 1}B`]).flat();
+    key.innerHTML = `<option value="">Any key</option><option value="A">Fits deck A</option><option value="B">Fits deck B</option>${camelots.map((c) => `<option value="${c}">${c}</option>`).join('')}`;
+    const show = () => {
+      min.value = this.filter.bpmMin ? String(this.filter.bpmMin) : '';
+      max.value = this.filter.bpmMax ? String(this.filter.bpmMax) : '';
+      hd.checked = this.filter.halfDouble;
+      key.value = this.filter.key;
+      el('#f-clear').hidden = !isFiltering(this.filter);
+      this.schedule();
+    };
+    const read = () => {
+      this.filter = { bpmMin: parseFloat(min.value) || 0, bpmMax: parseFloat(max.value) || 0, halfDouble: hd.checked, key: key.value };
+      show();
+    };
+    for (const input of [min, max, hd, key]) input.onchange = read;
+    min.oninput = max.oninput = read;
+    for (const i of [0, 1]) {
+      el(`#f-like-${i}`).onclick = () => {
+        const d = this.app.engine.decks[i];
+        if (!d.grid) return this.toast(`Load an analysed track on deck ${i ? 'B' : 'A'} first.`, true);
+        const bpm = d.effectiveBpm;
+        this.filter = { bpmMin: Math.floor(bpm * 0.94), bpmMax: Math.ceil(bpm * 1.06), halfDouble: true, key: i ? 'B' : 'A' };
+        show();
+      };
+    }
+    el('#f-clear').onclick = () => {
+      this.filter = { ...NO_FILTER };
+      show();
+    };
+  }
+
   init(): void {
     const lib = this.app.library;
+    this.initFilters();
     window.setInterval(() => this.updateNext(), 500);
     el('#am-chip').onclick = () => {
       this.view = AUTOMIX_ID;
@@ -137,6 +185,10 @@ export class LibraryView {
     for (const d of this.app.engine.decks) {
       d.on(() => {
         if (this.suggesting && this.seed()?.id !== this.seedId) this.schedule();
+        if (this.filter.key === 'A' || this.filter.key === 'B') {
+          const k = JSON.stringify(this.deckKeys());
+          if (k !== this.filterKeys) this.schedule();
+        }
       });
     }
     this.app.looplab.onChange = () => {
@@ -241,6 +293,7 @@ export class LibraryView {
     const isLoopLab = this.view === LOOPLAB_VIEW;
     el('#lib-table-wrap').hidden = isLoopLab;
     el('#looplab').hidden = !isLoopLab;
+    el('#lib-filter').hidden = isLoopLab;
     el<HTMLInputElement>('#lib-search').placeholder = isLoopLab ? 'Search loops…' : 'Search title, artist, BPM…';
     if (isLoopLab) {
       this.renderLoopLab();
@@ -253,7 +306,9 @@ export class LibraryView {
     const lib = this.app.library;
     el('#lib-empty').textContent = this.rows.length
       ? ''
-      : this.sortable
+      : isFiltering(this.filter)
+        ? 'No tracks match the filters. Press ✕ next to the key menu to clear them.'
+        : this.sortable
         ? lib.tracks.size
           ? 'No tracks match your search.'
           : 'Your library is empty. Click "Add folder" or "Add files", or drop audio files here. Want loops? Open Loop Lab on the left.'
@@ -632,6 +687,11 @@ export class LibraryView {
           x.rec.fileName.toLowerCase().includes(q) ||
           (x.rec.bpm > 0 && x.rec.bpm.toFixed(0).startsWith(q)),
       );
+    }
+    if (isFiltering(this.filter)) {
+      const keys = this.deckKeys();
+      this.filterKeys = JSON.stringify(keys);
+      list = list.filter((x) => matchesFilter(x.rec, this.filter, keys));
     }
     if (this.sortable) {
       const k = this.sortKey;

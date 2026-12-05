@@ -7,7 +7,7 @@ import { camelot, camelotNumber, keyName } from '../audio/key';
 import { BEAT_FRACTIONS, EFFECT_TYPES, type EffectType } from '../audio/effects';
 import { PARTS, type Part } from '../audio/parts';
 import { meterLevel, type FxTarget, type OutputMode } from '../audio/engine';
-import type { CrossfaderCurve } from '../audio/mixmath';
+import { tapBpm, type CrossfaderCurve } from '../audio/mixmath';
 import { ddjFlx2Bindings } from '../midi/ddj-flx2';
 import { describeMidi, type ControlKind, type MidiBinding } from '../midi/mapping';
 import { download, esc, LibraryView } from './library-view';
@@ -20,7 +20,7 @@ import { native, type UpdateState } from '../library/library';
 /** Deck colours (match --deck-a / --deck-b in style.css) */
 const DECK_COLORS = ['#0d9be6', '#5cbf1e'];
 
-type PadMode = 'hotcue' | 'padfx' | 'beatloop' | 'beatjump' | 'sampler';
+type PadMode = 'hotcue' | 'savedloop' | 'padfx' | 'beatloop' | 'beatjump' | 'sampler';
 type SettingsTab = 'general' | 'audio' | 'guides';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document): T => {
@@ -170,7 +170,7 @@ export class UI {
           </div>
           <div class="bpm"><span class="big mono bpm-val">—</span> <span class="muted">BPM</span>
             <div class="muted mono bpm-orig"></div>
-            <div class="bpm-tools"><button class="bpm-half" title="Halve the detected BPM">½</button><button class="bpm-double" title="Double the detected BPM">×2</button><button class="grid-here" title="Put a downbeat at the current position">GRID</button></div></div>
+            <div class="bpm-tools"><button class="bpm-half" title="Halve the detected BPM">½</button><button class="bpm-double" title="Double the detected BPM">×2</button><button class="grid-here" title="Put a downbeat (bar line) at the playhead">GRID</button><button class="grid-early" title="Move the beat grid 10 ms earlier (Shift: 1 ms)">◂</button><button class="grid-late" title="Move the beat grid 10 ms later (Shift: 1 ms)">▸</button><button class="bpm-tap" title="Tap along with the beat (4+ taps) to set the BPM">TAP</button></div></div>
         </div>
         <canvas class="overview"></canvas>
         <div class="times mono"><span class="elapsed">0:00.0</span><span class="tempo-val muted"></span><span class="remain">-0:00.0</span></div>
@@ -199,6 +199,7 @@ export class UI {
             <span class="label">PADS</span>
             <select class="pad-mode">
               <option value="hotcue">Hot cue</option>
+              <option value="savedloop">Saved loop</option>
               <option value="padfx">Pad FX</option>
               <option value="beatloop">Beat loop</option>
               <option value="beatjump">Beat jump</option>
@@ -310,6 +311,26 @@ export class UI {
     $('.bpm-half', root).onclick = () => deck.grid && void this.app.setDeckBpm(deck, deck.grid.bpm / 2);
     $('.bpm-double', root).onclick = () => deck.grid && void this.app.setDeckBpm(deck, deck.grid.bpm * 2);
     $('.grid-here', root).onclick = () => void this.app.setGridHere(deck);
+    $('.grid-early', root).onclick = (e) => void this.app.nudgeGrid(deck, e.shiftKey ? -0.001 : -0.01);
+    $('.grid-late', root).onclick = (e) => void this.app.nudgeGrid(deck, e.shiftKey ? 0.001 : 0.01);
+    const taps: number[] = [];
+    $('.bpm-tap', root).onclick = () => {
+      const now = performance.now() / 1000;
+      if (taps.length && now - taps[taps.length - 1] > 2) taps.length = 0; // a pause starts a new count
+      taps.push(now);
+      if (taps.length > 16) taps.shift();
+      const bpm = tapBpm(taps);
+      if (bpm) void this.app.setDeckBpm(deck, bpm);
+    };
+    ui.bpmVal.title = 'Click to type the exact BPM';
+    ui.bpmVal.style.cursor = 'pointer';
+    ui.bpmVal.onclick = () => {
+      if (!deck.track) return;
+      const v = prompt('BPM of this track (the original, before tempo changes)', deck.grid ? String(deck.grid.bpm) : '');
+      const bpm = v ? parseFloat(v.replace(',', '.')) : NaN;
+      if (bpm >= 40 && bpm <= 300) void this.app.setDeckBpm(deck, bpm);
+      else if (v) this.toast('Enter a BPM between 40 and 300.', true);
+    };
     ui.beatloops.forEach((b) => {
       b.onclick = () => deck.beatloop(parseFloat(b.dataset.beatloop!));
     });
@@ -341,6 +362,10 @@ export class UI {
           deck.clearHotcue(p);
           return;
         }
+        if (ui.padMode === 'savedloop' && e.shiftKey) {
+          deck.clearSavedLoop(p);
+          return;
+        }
         if (ui.padMode === 'sampler' && e.shiftKey) {
           this.app.sampler.stop(p);
           return;
@@ -360,6 +385,7 @@ export class UI {
       b.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         if (ui.padMode === 'hotcue') deck.clearHotcue(p);
+        else if (ui.padMode === 'savedloop') deck.clearSavedLoop(p);
         else if (ui.padMode === 'sampler') this.pickSample(p);
       });
     }
@@ -458,6 +484,13 @@ export class UI {
           const h = deck.hotcues[p];
           label = h === null ? `${p + 1}` : `${p + 1} · ${fmtTime(h)}`;
           bg = h === null ? '' : HOTCUE_COLORS[p];
+          break;
+        }
+        case 'savedloop': {
+          const l = deck.savedLoops[p];
+          const active = !!l && deck.loopActive && deck.loop?.start === l.start && deck.loop?.end === l.end;
+          label = l ? `${l.beats ? fmtBeats(l.beats) : '~'} · ${fmtTime(l.start)}` : deck.loop ? `save ${p + 1}` : `${p + 1}`;
+          bg = l ? (active ? '#5cbf1e' : '#2a9d8f') : '';
           break;
         }
         case 'padfx': {

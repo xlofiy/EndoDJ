@@ -8,6 +8,9 @@ import {
   quantize,
   syncTempo,
   trimKnobToGain,
+  nudgeGrid,
+  downbeatAt,
+  tapBpm,
 } from '../src/audio/mixmath';
 import { PlayerCore } from '../src/audio/player-core';
 
@@ -161,5 +164,24 @@ describe('PlayerCore key shift', () => {
     p.keyLock = true;
     expect(freqOf(p) / 300).toBeCloseTo(1, 1);
     expect(p.position).toBeGreaterThan(SR * 1.2); // but it plays 25 % faster
+  });
+});
+
+describe('beat-grid editing', () => {
+  it('nudges the grid and keeps the first downbeat inside the first bar', () => {
+    expect(nudgeGrid({ bpm: 120, firstBeat: 0.1 }, 0.01).firstBeat).toBeCloseTo(0.11);
+    expect(nudgeGrid({ bpm: 120, firstBeat: 0.005 }, -0.01).firstBeat).toBeCloseTo(1.995); // wraps within the 2 s bar
+  });
+
+  it('puts a downbeat at the playhead, so bar numbers follow it', () => {
+    const g = downbeatAt(120, 33.3); // bar = 2 s
+    expect(g.firstBeat).toBeCloseTo(1.3);
+    expect(((33.3 - g.firstBeat) / 2) % 1).toBeCloseTo(0); // 33.3 s is on a bar line
+  });
+
+  it('tap tempo needs 4 taps and ignores a stray gap', () => {
+    expect(tapBpm([0, 0.5, 1])).toBe(0);
+    expect(tapBpm([0, 0.5, 1, 1.5, 2])).toBe(120);
+    expect(tapBpm([0, 0.469, 0.938, 1.406, 5, 5.469])).toBeCloseTo(128, 0); // the 3.6 s pause is skipped
   });
 });

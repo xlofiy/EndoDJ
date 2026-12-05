@@ -144,3 +144,29 @@ export function phaseCorrection(
   if (d <= -0.5) d += 1;
   return d * beatLength(follower);
 }
+
+// ------------------------------------------------------------------ beat-grid editing
+
+/** Grid with its first downbeat moved by `deltaSec` (kept within the first bar, so bar numbers stay right). */
+export function nudgeGrid(grid: Grid, deltaSec: number): Grid {
+  const bar = 240 / grid.bpm;
+  return { bpm: grid.bpm, firstBeat: (((grid.firstBeat + deltaSec) % bar) + bar) % bar };
+}
+
+/** Grid whose downbeat falls on `timeSec` (a bar line at the playhead). */
+export function downbeatAt(bpm: number, timeSec: number): Grid {
+  return nudgeGrid({ bpm, firstBeat: 0 }, timeSec);
+}
+
+/** Tap tempo: BPM from tap times (s), median of the gaps between 0.25 and 2 s; 0 until 4 taps. */
+export function tapBpm(times: number[]): number {
+  const gaps: number[] = [];
+  for (let i = 1; i < times.length; i++) {
+    const d = times[i] - times[i - 1];
+    if (d >= 0.25 && d <= 2) gaps.push(d);
+  }
+  if (gaps.length < 3) return 0;
+  gaps.sort((a, b) => a - b);
+  const m = gaps.length % 2 ? gaps[gaps.length >> 1] : (gaps[gaps.length / 2 - 1] + gaps[gaps.length / 2]) / 2;
+  return Math.round((60 / m) * 100) / 100;
+}

@@ -33,6 +33,9 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started
 - [~] Key lock / master tempo and key shift — granular pitch shifter in the worklet; upgrade to WSOLA/phase vocoder for studio quality
 - [x] Sampler (pads mode) with user-loadable samples
 - [x] Pad FX incl. beat roll (slip), brake, backspin
+- [x] Saved loops per track (pad mode)
+- [x] Beat-grid editing: nudge, downbeat at playhead, tap tempo, typed BPM
+- [x] Library filters: BPM range (half/double aware), key (Camelot / fits deck A/B)
 - [ ] Slicer
 - [x] Quantize for cues & loops
 - [~] Controller LED feedback (play/cue/sync/hot-cue LEDs) — implemented, unverified on hardware
