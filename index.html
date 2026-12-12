@@ -37,7 +37,7 @@
       <div class="brand"><div class="orb" aria-hidden="true"></div><span class="wordmark">Endo<b>DJ</b></span></div>
       <button id="midi-status" class="chip" title="Controller settings"><i class="dot"></i><span>No controller</span></button>
       <button id="rec-btn" class="chip" title="Record your mix"><i class="rec-dot"></i>Rec</button>
-      <button id="viz-btn" class="chip" aria-pressed="false" title="Visuals: beat-synced 3D and 2D visuals, also on a second monitor (V)">Visuals</button>
+      <button id="viz-btn" class="chip" aria-pressed="false" title="Visuals: beat-synced 3D scenes that change with the music, also on a second monitor (V)">Visuals</button>
       <button id="am-chip" class="chip on" hidden title="Automix is on — click to open the queue"></button>
       <span id="rec-time" class="mono"></span>
       <div class="spacer"></div>
@@ -61,13 +61,18 @@
       </section>
 
       <section id="visuals" hidden aria-label="Visuals">
-        <canvas id="viz-gl" role="img" aria-label="3D visuals moving with the music"></canvas>
-        <canvas id="viz-2d" role="img" aria-label="Visuals moving with the music"></canvas>
+        <canvas id="viz-a" role="img" aria-label="3D visuals moving with the music"></canvas>
+        <canvas id="viz-b" aria-hidden="true"></canvas>
         <div class="viz-hud">
           <div class="viz-top">
             <button id="viz-prev" title="Previous style" aria-label="Previous style">◀</button>
             <select id="viz-mode" aria-label="Visual style"></select>
             <button id="viz-next-style" title="Next style" aria-label="Next style">▶</button>
+            <select id="viz-auto" aria-label="Change the scene automatically" title="Auto: move on to the next scene with each new song, or every 32 bars">
+              <option value="song">Change with each song</option>
+              <option value="bars">Change every 32 bars</option>
+              <option value="off">Keep this scene</option>
+            </select>
             <label class="viz-opt" title="Softer motion, no flashing (photosensitivity)"><input id="viz-calm" type="checkbox" /> Calm</label>
             <label class="viz-opt" title="Show decks, Automix and the queue on the visuals"><input id="viz-info-on" type="checkbox" /> Info</label>
             <span class="viz-sep"></span>

@@ -12,7 +12,7 @@ import { LOOP_PREFIX } from '../app/suggest';
 import { esc, type LibraryView } from './library-view';
 import { AnalyserSource } from './viz/source';
 import { isVizMode, VIZ_MODES, VizStage, type VizMode } from './viz/stage';
-import { beatPosition } from './viz/vizmath';
+import { autoChange, beatPosition, type VizAuto } from './viz/vizmath';
 
 export const VIZ_CHANNEL = 'endodj-visuals';
 
@@ -37,9 +37,9 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySele
 
 export class VisualsPanel {
   private stage: VizStage | null = null;
-  private prefs: { mode: VizMode; calm: boolean; info: boolean; display: number | null } = (() => {
+  private prefs: { mode: VizMode; calm: boolean; info: boolean; display: number | null; auto: VizAuto } = (() => {
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const base = { mode: 'bryce' as VizMode, calm, info: true, display: null as number | null };
+    const base = { mode: 'bryce' as VizMode, calm, info: true, display: null as number | null, auto: 'song' as VizAuto };
     try {
       const saved = JSON.parse(localStorage.getItem('endodj.viz.v2') ?? '{}') as Partial<typeof base>;
       return { ...base, ...saved, mode: isVizMode(saved.mode) ? saved.mode : base.mode };
@@ -57,6 +57,9 @@ export class VisualsPanel {
   private lastFrame = 0;
   private lastCost = 0;
   private hudKey = '';
+  /** what the auto-changer saw last frame: the on-air track and its beat */
+  private autoTrack: string | null = null;
+  private autoBeat = -1;
 
   constructor(
     private app: App,
@@ -67,15 +70,10 @@ export class VisualsPanel {
   init(): void {
     $('#viz-btn').onclick = () => this.setOpen(!this.open);
     const sel = $<HTMLSelectElement>('#viz-mode');
-    sel.innerHTML = ['3d', '2d']
-      .map(
-        (kind) =>
-          `<optgroup label="${kind === '3d' ? '3D scenes' : '2D'}">${VIZ_MODES.filter((m) => m.kind === kind)
-            .map((m) => `<option value="${m.id}">${m.name}</option>`)
-            .join('')}</optgroup>`,
-      )
-      .join('');
+    sel.innerHTML = VIZ_MODES.map((m) => `<option value="${m.id}">${m.name}</option>`).join('');
     sel.onchange = () => this.setMode(sel.value as VizMode);
+    const auto = $<HTMLSelectElement>('#viz-auto');
+    auto.onchange = () => this.save({ auto: auto.value as VizAuto });
     $('#viz-prev').onclick = () => this.step(-1);
     $('#viz-next-style').onclick = () => this.step(1);
     const calm = $<HTMLInputElement>('#viz-calm');
@@ -164,6 +162,7 @@ export class VisualsPanel {
   private renderControls(): void {
     $<HTMLSelectElement>('#viz-mode').value = this.prefs.mode;
     $<HTMLInputElement>('#viz-calm').checked = this.prefs.calm;
+    $<HTMLSelectElement>('#viz-auto').value = this.prefs.auto;
     $<HTMLInputElement>('#viz-info-on').checked = this.prefs.info;
     const out = $('#viz-output');
     out.textContent = this.external ? 'Stop second screen' : native?.visuals ? 'Show on screen' : 'Open in a window';
@@ -217,12 +216,17 @@ export class VisualsPanel {
   }
 
   private nowNext(): { now: string; next: string } {
-    const eng = this.app.engine;
-    const playing = eng.decks.filter((d) => d.playing && d.track);
-    const onAir = playing.length > 1 ? eng.decks[eng.crossfader <= 0.5 ? 0 : 1] : playing[0];
+    const onAir = this.onAir();
     const now = onAir?.track ? `${onAir.track.title}${onAir.track.artist ? ` — ${onAir.track.artist}` : ''}` : '';
     const chip = $('#am-chip');
     return { now, next: this.app.automix.enabled ? chip.textContent ?? '' : '' };
+  }
+
+  /** the deck the audience hears: the only one playing, or the crossfader's side when both play */
+  private onAir() {
+    const eng = this.app.engine;
+    const playing = eng.decks.filter((d) => d.playing && d.track);
+    return playing.length > 1 ? eng.decks[eng.crossfader <= 0.5 ? 0 : 1] : playing[0];
   }
 
   private sendInfo(): void {
@@ -266,14 +270,20 @@ export class VisualsPanel {
     const now = performance.now();
     const dt = Math.min(0.1, (now - (this.lastFrame || now)) / 1000);
     this.lastFrame = now;
-    const [a, b] = this.app.engine.decks;
-    const aOn = a.playing && !!a.grid;
-    const bOn = b.playing && !!b.grid;
-    const deck = aOn && bOn ? (this.app.engine.crossfader <= 0.5 ? a : b) : aOn ? a : bOn ? b : null;
+    const deck = this.onAir();
     const beat = deck?.grid ? beatPosition(deck.grid, deck.time, this.beat) : null;
-    this.stage ??= new VizStage($<HTMLCanvasElement>('#viz-2d'), $<HTMLCanvasElement>('#viz-gl'), new AnalyserSource(this.app.engine.masterMeter));
+    // the auto-changer: a continuing set of scenes that moves on with the music
+    const track = deck?.track?.id ?? null;
+    const beatNo = beat ? beat.beat : -1;
+    if (autoChange(this.prefs.auto, this.autoTrack, track, this.autoBeat, beatNo)) this.step(1);
+    if (track) this.autoTrack = track;
+    this.autoBeat = beatNo;
+    if (!this.stage) {
+      this.stage = new VizStage($<HTMLCanvasElement>('#viz-a'), $<HTMLCanvasElement>('#viz-b'), new AnalyserSource(this.app.engine.masterMeter));
+      if (!this.stage.webgl) this.toast('This computer cannot draw the 3D visuals: WebGL is turned off or not supported by the graphics driver.', true);
+    }
     if (this.open && $('#visuals').clientWidth) {
-      this.stage.mode = this.prefs.mode;
+      this.stage.setMode(this.prefs.mode, true);
       this.stage.calm = this.prefs.calm;
       this.stage.draw(beat, dt, this.lastCost);
       this.lastCost = performance.now() - now;

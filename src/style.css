@@ -1612,16 +1612,16 @@ body.lowfx .sun::after {
   margin: 0;
   z-index: 90;
 }
-#viz-gl,
-#viz-2d {
+#viz-a,
+#viz-b {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
 }
-#viz-gl[hidden],
-#viz-2d[hidden] {
+#viz-a[hidden],
+#viz-b[hidden] {
   display: none;
 }
 .viz-hud {
@@ -1730,16 +1730,16 @@ body.visuals-window {
 body.visuals-window.show-bar {
   cursor: default;
 }
-#vw-gl,
-#vw-2d {
+#vw-a,
+#vw-b {
   position: fixed;
   inset: 0;
   width: 100vw;
   height: 100vh;
   display: block;
 }
-#vw-gl[hidden],
-#vw-2d[hidden],
+#vw-a[hidden],
+#vw-b[hidden],
 #vw-caption[hidden],
 #vw-wait[hidden] {
   display: none;

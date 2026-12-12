@@ -1,54 +1,49 @@
 /**
- * The visualizer stage: analyses the sound once per frame and draws the chosen style on a 2D or a
- * WebGL canvas (a canvas can only have one kind of context, so there are two, one shown at a time).
- * Used by the panel in the main window, the visuals window on a second monitor and video capture.
+ * The visuals stage: analyses the sound once per frame and draws the chosen 3D scene. Two WebGL
+ * canvases let one scene crossfade into the next (used by the auto-changer). Used by the panel in the
+ * main window, the visuals window on a second monitor and the video capture.
  */
-import { Canvas2DRenderer, type Mode2D, type VizBeat, type VizFrame } from './canvas2d';
 import { GLRenderer } from './gl';
-import type { Mode3D } from './shaders';
+import type { Scene, VizBeat, VizFrame } from './scene';
+import { SCENES } from './scenes';
 import type { VizSource } from './source';
 import { bandLevels, beatPulse } from './vizmath';
 
-export type VizMode = Mode2D | Mode3D;
+export type VizMode = string;
 export type { VizBeat };
 
-export const VIZ_MODES: { id: VizMode; name: string; kind: '3d' | '2d' }[] = [
-  { id: 'bryce', name: 'Bryce Valley', kind: '3d' },
-  { id: 'orbs', name: 'Chrome Orbs', kind: '3d' },
-  { id: 'ocean', name: 'Aqua Waves', kind: '3d' },
-  { id: 'hills', name: 'Bliss Hills', kind: '3d' },
-  { id: 'glasstunnel', name: 'Glass Tunnel', kind: '3d' },
-  { id: 'crystals', name: 'Crystal Garden', kind: '3d' },
-  { id: 'swoosh', name: 'Vista Swoosh', kind: '2d' },
-  { id: 'aurora', name: 'Aurora', kind: '2d' },
-  { id: 'bubbles', name: 'Aero Bubbles', kind: '2d' },
-  { id: 'bars', name: 'Spectrum', kind: '2d' },
-  { id: 'tunnel', name: 'Beat Tunnel', kind: '2d' },
-  { id: 'scope', name: 'Oscilloscope', kind: '2d' },
-];
-export const isVizMode = (m: unknown): m is VizMode => VIZ_MODES.some((x) => x.id === m);
-const is3D = (m: VizMode): m is Mode3D => VIZ_MODES.find((x) => x.id === m)?.kind === '3d';
+export const VIZ_MODES: { id: VizMode; name: string }[] = SCENES.map((s) => ({ id: s.id, name: s.name }));
+export const isVizMode = (m: unknown): m is VizMode => SCENES.some((s) => s.id === m);
+const sceneOf = (id: VizMode): Scene => SCENES.find((s) => s.id === id) ?? SCENES[0];
+
+interface Layer {
+  canvas: HTMLCanvasElement;
+  gl: GLRenderer;
+  scene: Scene;
+}
 
 export class VizStage {
-  mode: VizMode = 'bryce';
   calm = false;
-  /** time runs from the stage's own clock unless the caller passes it (video capture) */
   private frame: VizFrame;
   private lastBeat = -1;
-  private r2d = new Canvas2DRenderer();
-  private gl: GLRenderer;
+  /** the layer on screen, and the one fading in (during a crossfade) */
+  private front: Layer;
+  private back: Layer;
+  private fade = -1; // 0…1 while crossfading, -1 otherwise
   /** 3D render scale (fraction of the canvas size): lowered automatically when frames get slow */
   private scale = 0.75;
   private slowFrames = 0;
   private fastFrames = 0;
 
   constructor(
-    private c2d: HTMLCanvasElement,
-    private cgl: HTMLCanvasElement,
+    canvasA: HTMLCanvasElement,
+    canvasB: HTMLCanvasElement,
     private source: VizSource,
     opts: { preserve?: boolean; scale?: number } = {},
   ) {
-    this.gl = new GLRenderer(cgl, opts.preserve);
+    this.front = { canvas: canvasA, gl: new GLRenderer(canvasA, opts.preserve), scene: SCENES[0] };
+    this.back = { canvas: canvasB, gl: new GLRenderer(canvasB, opts.preserve), scene: SCENES[0] };
+    canvasB.style.opacity = '0';
     if (opts.scale) this.scale = opts.scale;
     this.frame = {
       freq: new Uint8Array(source.bins),
@@ -63,15 +58,35 @@ export class VizStage {
     };
   }
 
-  /** true when the chosen style is 3D and this computer can draw it */
+  /** can this computer draw the 3D visuals at all? */
   get webgl(): boolean {
-    return !!this.gl.gl;
+    return !!this.front.gl.gl;
   }
 
-  /**
-   * Draw one frame. `cost` (ms the last frame took, if the caller measures it) adapts the 3D
-   * resolution so slower computers stay smooth.
-   */
+  get mode(): VizMode {
+    return this.fade >= 0 ? this.back.scene.id : this.front.scene.id;
+  }
+
+  /** Switch scene: crossfades when `smooth`, else cuts. */
+  setMode(mode: VizMode, smooth = false): void {
+    const scene = sceneOf(mode);
+    if (scene.id === this.mode) return;
+    if (!smooth) {
+      this.front.scene = scene;
+      this.fade = -1;
+      this.back.canvas.style.opacity = '0';
+      return;
+    }
+    this.back.scene = scene;
+    this.fade = 0;
+  }
+
+  /** the canvas showing the current scene (video capture reads it) */
+  get canvas(): HTMLCanvasElement {
+    return this.fade >= 0 ? this.back.canvas : this.front.canvas;
+  }
+
+  /** `cost` (ms the last frame took) adapts the resolution so slower computers stay smooth */
   draw(beat: VizBeat | null, dt: number, cost = 0): void {
     const f = this.frame;
     this.source.getFreq(f.freq);
@@ -82,31 +97,36 @@ export class VizStage {
     f.onBeat = !!beat && beat.beat !== this.lastBeat;
     if (beat) this.lastBeat = beat.beat;
     f.dt = dt;
-    // 3D scenes move a little faster with the energy of the music: they "breathe" with it
+    // scenes move a little faster with the energy of the music: they "breathe" with it
     f.t += dt * (this.calm ? 0.7 : 0.85 + f.bands.level * 0.5);
     f.hue = (f.hue + dt * (this.calm ? 2 : 4 + f.bands.high * 30)) % 360;
-    const want3D = is3D(this.mode) && this.webgl;
-    this.c2d.hidden = want3D;
-    this.cgl.hidden = !want3D;
-    if (want3D) {
-      this.adapt(cost);
-      const w = Math.max(1, Math.round(this.cgl.clientWidth * this.scale));
-      const h = Math.max(1, Math.round(this.cgl.clientHeight * this.scale));
-      if (this.cgl.width !== w || this.cgl.height !== h) {
-        this.cgl.width = w;
-        this.cgl.height = h;
+    this.adapt(cost);
+    this.render(this.front, f, beat);
+    if (this.fade >= 0) {
+      this.fade = Math.min(1, this.fade + dt / (this.calm ? 5 : 3));
+      this.render(this.back, f, beat);
+      this.back.canvas.style.opacity = String(this.fade);
+      if (this.fade >= 1) {
+        // the new scene is fully in: it becomes the front layer
+        [this.front, this.back] = [this.back, this.front];
+        this.front.canvas.style.opacity = '1';
+        this.back.canvas.style.opacity = '0';
+        this.front.canvas.style.zIndex = '0';
+        this.back.canvas.style.zIndex = '1';
+        this.fade = -1;
       }
-      if (this.gl.draw(this.cgl, this.mode as Mode3D, f, beat?.beat ?? 0)) return;
-      this.c2d.hidden = false; // the shader failed on this GPU: show a 2D style instead
-      this.cgl.hidden = true;
     }
-    this.fit2d();
-    this.r2d.draw(this.c2d, is3D(this.mode) ? 'aurora' : (this.mode as Mode2D), f);
   }
 
-  /** drive the clock directly (video capture renders at a fixed frame rate) */
-  setTime(t: number): void {
-    this.frame.t = t;
+  private render(layer: Layer, f: VizFrame, beat: VizBeat | null): void {
+    const c = layer.canvas;
+    const w = Math.max(1, Math.round(c.clientWidth * this.scale));
+    const h = Math.max(1, Math.round(c.clientHeight * this.scale));
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    layer.gl.draw(c, layer.scene, f, beat?.beat ?? 0);
   }
 
   private adapt(cost: number): void {
@@ -119,16 +139,6 @@ export class VizStage {
     } else if (this.fastFrames > 120) {
       this.scale = Math.min(1, this.scale * 1.15);
       this.slowFrames = this.fastFrames = 0;
-    }
-  }
-
-  private fit2d(): void {
-    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(this.c2d.clientWidth * dpr));
-    const h = Math.max(1, Math.round(this.c2d.clientHeight * dpr));
-    if (this.c2d.width !== w || this.c2d.height !== h) {
-      this.c2d.width = w;
-      this.c2d.height = h;
     }
   }
 }

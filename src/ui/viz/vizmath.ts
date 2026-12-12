@@ -43,3 +43,14 @@ export function beatPosition(
   out.phase = b - out.beat;
   return out;
 }
+
+/** how the scene changes on its own: with each new song on air, every 32 bars, or never */
+export type VizAuto = 'song' | 'bars' | 'off';
+const AUTO_BEATS = 128; // 32 bars of 4/4
+
+/** Should the auto-changer move on to the next scene? `beat` is the on-air beat index (-1 without a grid). */
+export function autoChange(auto: VizAuto, prevTrack: string | null, track: string | null, prevBeat: number, beat: number): boolean {
+  if (auto === 'off' || !track) return false;
+  if (prevTrack && track !== prevTrack) return true; // a new song is on air
+  return auto === 'bars' && track === prevTrack && prevBeat >= 0 && beat > prevBeat && Math.floor(beat / AUTO_BEATS) !== Math.floor(prevBeat / AUTO_BEATS);
+}

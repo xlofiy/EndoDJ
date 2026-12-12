@@ -1,6 +1,6 @@
-/** Runs the 3D fragment shaders on a full-screen triangle (WebGL 1, no dependencies). */
-import type { VizFrame } from './canvas2d';
-import { FRAGMENT, VERTEX, type Mode3D } from './shaders';
+/** Runs a 3D scene's fragment shader on a full-screen triangle (WebGL 1, no dependencies). */
+import type { Scene, VizFrame } from './scene';
+import { COMMON, VERTEX } from './shaders';
 
 interface Program {
   prog: WebGLProgram;
@@ -9,7 +9,7 @@ interface Program {
 
 export class GLRenderer {
   readonly gl: WebGLRenderingContext | null;
-  private programs = new Map<Mode3D, Program | null>();
+  private programs = new Map<string, Program | null>();
 
   /** @param preserve keep the image after drawing (needed to read frames back for video capture) */
   constructor(canvas: HTMLCanvasElement, preserve = false) {
@@ -22,8 +22,8 @@ export class GLRenderer {
   }
 
   /** compile on first use; null (and logged) if the shader does not compile on this GPU */
-  private program(mode: Mode3D): Program | null {
-    if (this.programs.has(mode)) return this.programs.get(mode)!;
+  private program(scene: Scene): Program | null {
+    if (this.programs.has(scene.id)) return this.programs.get(scene.id)!;
     const gl = this.gl!;
     const compile = (type: number, src: string) => {
       const sh = gl.createShader(type)!;
@@ -36,24 +36,24 @@ export class GLRenderer {
     try {
       const prog = gl.createProgram()!;
       gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERTEX));
-      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAGMENT[mode]));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, COMMON + scene.glsl));
       gl.bindAttribLocation(prog, 0, 'aPos');
       gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link error');
       const names = ['uRes', 'uTime', 'uBass', 'uMid', 'uHigh', 'uLevel', 'uPulse', 'uBeat', 'uHue'] as const;
       p = { prog, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, n)])) as Program['u'] };
     } catch (e) {
-      console.error(`Visualizer "${mode}" is not supported on this graphics card:`, e);
+      console.error(`Visual "${scene.name}" is not supported on this graphics card:`, e);
     }
-    this.programs.set(mode, p);
+    this.programs.set(scene.id, p);
     return p;
   }
 
-  /** false when WebGL or this scene's shader is unavailable (the caller falls back to a 2D style) */
-  draw(canvas: HTMLCanvasElement, mode: Mode3D, f: VizFrame, beat: number): boolean {
+  /** false when WebGL or this scene's shader is unavailable */
+  draw(canvas: HTMLCanvasElement, scene: Scene, f: VizFrame, beat: number): boolean {
     const gl = this.gl;
     if (!gl) return false;
-    const p = this.program(mode);
+    const p = this.program(scene);
     if (!p) return false;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(p.prog);

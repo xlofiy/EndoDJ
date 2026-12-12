@@ -11,8 +11,8 @@ export function startVisualsWindow(): void {
   document.title = 'EndoDJ Visuals';
   document.body.className = 'visuals-window';
   document.body.innerHTML = `
-    <canvas id="vw-gl" role="img" aria-label="3D visuals moving with the music"></canvas>
-    <canvas id="vw-2d" role="img" aria-label="Visuals moving with the music"></canvas>
+    <canvas id="vw-a" role="img" aria-label="3D visuals moving with the music"></canvas>
+    <canvas id="vw-b" aria-hidden="true"></canvas>
     <div id="vw-caption"><div class="now"></div><div class="next"></div></div>
     <div id="vw-wait">Waiting for EndoDJ… open the Visuals panel there and press “Show on screen”.</div>
     <div id="vw-bar">
@@ -32,9 +32,9 @@ export function startVisualsWindow(): void {
     if (m.type === 'settings') {
       if (!source || source.sampleRate !== m.sampleRate) {
         source = new FeedSource(m.sampleRate);
-        stage = new VizStage($<HTMLCanvasElement>('#vw-2d'), $<HTMLCanvasElement>('#vw-gl'), source);
+        stage = new VizStage($<HTMLCanvasElement>('#vw-a'), $<HTMLCanvasElement>('#vw-b'), source);
       }
-      stage!.mode = m.mode;
+      stage!.setMode(m.mode, true);
       stage!.calm = m.calm;
       $('#vw-caption').hidden = !m.info;
       $('#vw-wait').hidden = true;
