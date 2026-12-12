@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandLevels, beatPosition, beatPulse } from '../src/ui/viz/vizmath';
+import { autoChange, bandLevels, beatPosition, beatPulse } from '../src/ui/viz/vizmath';
 
 describe('visualizer maths', () => {
   it('splits a spectrum into bass, mid and high', () => {
@@ -22,5 +22,19 @@ describe('visualizer maths', () => {
   it('finds the beat and its phase from the grid', () => {
     expect(beatPosition({ bpm: 120, firstBeat: 0.25 }, 1.5)).toEqual({ phase: 0.5, beat: 2 });
     expect(beatPosition({ bpm: 120, firstBeat: 0.25 }, 0)).toEqual({ phase: 0.5, beat: -1 });
+  });
+
+  it('changes the scene with each new song, or every 32 bars', () => {
+    expect(autoChange('song', 'a', 'b', 10, 11)).toBe(true);
+    expect(autoChange('song', null, 'a', -1, 0)).toBe(false); // the first song: keep the chosen scene
+    expect(autoChange('song', 'a', 'a', 127, 128)).toBe(false);
+    expect(autoChange('bars', 'a', 'a', 127, 128)).toBe(true);
+    expect(autoChange('bars', 'a', 'a', 128, 129)).toBe(false);
+    expect(autoChange('bars', 'a', 'a', 200, 100)).toBe(false); // seeking back
+    expect(autoChange('bars', 'a', 'b', 5, 6)).toBe(true);
+    expect(autoChange('off', 'a', 'b', 10, 11)).toBe(false);
+    expect(autoChange('song', 'a', null, 10, -1)).toBe(false); // stopped
+    expect(autoChange('song', 'b', 'a', 10, 11, 5)).toBe(false); // crossfader flicked back within the cooldown
+    expect(autoChange('song', 'b', 'a', 10, 11, 31)).toBe(true);
   });
 });
