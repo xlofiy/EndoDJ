@@ -49,6 +49,11 @@ export class GLRenderer {
     return p;
   }
 
+  /** compile a scene ahead of time, so the stall is not in the middle of a crossfade */
+  warm(scene: Scene): void {
+    if (this.gl) this.program(scene);
+  }
+
   /** false when WebGL or this scene's shader is unavailable */
   draw(canvas: HTMLCanvasElement, scene: Scene, f: VizFrame, beat: number): boolean {
     const gl = this.gl;

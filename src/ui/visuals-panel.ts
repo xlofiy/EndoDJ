@@ -12,7 +12,8 @@ import { LOOP_PREFIX } from '../app/suggest';
 import { esc, type LibraryView } from './library-view';
 import { AnalyserSource } from './viz/source';
 import { isVizMode, VIZ_MODES, VizStage, type VizMode } from './viz/stage';
-import { autoChange, beatPosition, type VizAuto } from './viz/vizmath';
+import { crossfaderGains, faderToGain } from '../audio/mixmath';
+import { AUTO_COOLDOWN, autoChange, beatPosition, type VizAuto } from './viz/vizmath';
 
 export const VIZ_CHANNEL = 'endodj-visuals';
 
@@ -60,6 +61,7 @@ export class VisualsPanel {
   /** what the auto-changer saw last frame: the on-air track and its beat */
   private autoTrack: string | null = null;
   private autoBeat = -1;
+  private autoAt = -Infinity;
 
   constructor(
     private app: App,
@@ -222,11 +224,17 @@ export class VisualsPanel {
     return { now, next: this.app.automix.enabled ? chip.textContent ?? '' : '' };
   }
 
-  /** the deck the audience hears: the only one playing, or the crossfader's side when both play */
+  /** the deck the audience hears most: channel fader × crossfader, among the playing decks */
   private onAir() {
     const eng = this.app.engine;
-    const playing = eng.decks.filter((d) => d.playing && d.track);
-    return playing.length > 1 ? eng.decks[eng.crossfader <= 0.5 ? 0 : 1] : playing[0];
+    const xf = crossfaderGains(eng.crossfader, eng.crossfaderCurve);
+    let best: (typeof eng.decks)[number] | undefined;
+    let loudest = -1;
+    eng.decks.forEach((d, i) => {
+      const g = faderToGain(eng.strips[i].values.volume) * xf[i];
+      if (d.playing && d.track && g > loudest) [best, loudest] = [d, g];
+    });
+    return best;
   }
 
   private sendInfo(): void {
@@ -275,11 +283,19 @@ export class VisualsPanel {
     // the auto-changer: a continuing set of scenes that moves on with the music
     const track = deck?.track?.id ?? null;
     const beatNo = beat ? beat.beat : -1;
-    if (autoChange(this.prefs.auto, this.autoTrack, track, this.autoBeat, beatNo)) this.step(1);
-    if (track) this.autoTrack = track;
-    this.autoBeat = beatNo;
+    const since = (now - this.autoAt) / 1000;
+    if (autoChange(this.prefs.auto, this.autoTrack, track, this.autoBeat, beatNo, since)) {
+      this.step(1);
+      this.autoAt = now;
+    }
+    if (since >= AUTO_COOLDOWN) {
+      // during the cooldown keep the old track: a change that sticks still counts once it is over
+      if (track) this.autoTrack = track;
+      this.autoBeat = beatNo;
+    }
     if (!this.stage) {
       this.stage = new VizStage($<HTMLCanvasElement>('#viz-a'), $<HTMLCanvasElement>('#viz-b'), new AnalyserSource(this.app.engine.masterMeter));
+      this.stage.setMode(this.prefs.mode); // the first scene cuts in, later changes crossfade
       if (!this.stage.webgl) this.toast('This computer cannot draw the 3D visuals: WebGL is turned off or not supported by the graphics driver.', true);
     }
     if (this.open && $('#visuals').clientWidth) {

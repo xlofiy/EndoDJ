@@ -133,6 +133,14 @@ FX → history → automix crossfade), with no console errors:
   `endodj:displays` / `visuals-open` / `visuals-close` / `visuals-fullscreen` opens `index.html?visuals=1`
   fullscreen on the chosen display; the page (`visuals-window.ts`) gets frames over BroadcastChannel
   `endodj-visuals`; in a browser it is a popup.
+- **Session 14**: 2D styles (`canvas2d.ts`) and Glass Tunnel removed. A scene is `{ id, name, glsl }`
+  (`src/ui/viz/scene.ts`): its GLSL defines `main()` and is appended to `COMMON` in `shaders.ts` (uniforms, noise,
+  `aeroSky`, `clouds`, `lookAt`). The registry `src/ui/viz/scenes/index.ts` lists them in auto-change order; the
+  original five live in `shaders.ts`, the rest one per file in `scenes/`. `VizStage` has two WebGL canvases and
+  crossfades (`setMode(id, true)`), and pre-compiles the next scene after a fade. Auto-change: `autoChange()` in
+  `vizmath.ts` (tested; 30 s cooldown so a rocking crossfader does not flick scenes), driven from
+  `visuals-panel.ts` by the loudest playing deck (channel fader × crossfader). All scenes were checked only in
+  SwiftShader (software); the heaviest (Harmony Glass, Eco City) took ~150 ms per 640×360 frame there.
 - **Fixes**: BPM low-band ripple (40-60 Hz kicks could pull the tempo to 3/4); a track loaded while
   background analysis ran lost its beat grid; Web Audio low/high-pass Q is in dB.
 

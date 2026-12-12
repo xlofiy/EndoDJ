@@ -59,6 +59,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started
 - [~] Track parts: PARTS cuts bass / vocal (centre) / instru (sides) / hats with a frequency + stereo split
 - [ ] Real stem separation (vocals / drums / bass / other) — ML model (e.g. Demucs) in WebGPU/ONNX, pre-computed per track
 - [x] Visuals: 6 raymarched 3D scenes + 6 2D styles, top-bar panel, second-monitor fullscreen window, Automix info, Calm mode
+- [x] Visuals v3: 2D styles and Glass Tunnel dropped; 3D scene registry with crossfades, auto-change with each song / every 32 bars, Bryce Valley skyline, new Aero / Vista / old-CGI scenes
 - [ ] Video mixing
 - [ ] Streaming-service integration (requires licensed APIs)
 - [ ] Broadcasting / live streaming output

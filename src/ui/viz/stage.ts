@@ -75,10 +75,24 @@ export class VizStage {
       this.front.scene = scene;
       this.fade = -1;
       this.back.canvas.style.opacity = '0';
+      this.back.gl.warm(SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length]);
       return;
     }
+    if (this.fade >= 0) this.finishFade(); // a change mid-fade: the half-faded scene takes over, no pop
     this.back.scene = scene;
     this.fade = 0;
+  }
+
+  private finishFade(): void {
+    [this.front, this.back] = [this.back, this.front];
+    this.front.canvas.style.opacity = '1';
+    this.back.canvas.style.opacity = '0';
+    this.front.canvas.style.zIndex = '0';
+    this.back.canvas.style.zIndex = '1';
+    this.fade = -1;
+    // the next scene in the set will fade in on this layer: compile it now, between changes
+    const i = SCENES.indexOf(this.front.scene);
+    this.back.gl.warm(SCENES[(i + 1) % SCENES.length]);
   }
 
   /** the canvas showing the current scene (video capture reads it) */
@@ -106,15 +120,7 @@ export class VizStage {
       this.fade = Math.min(1, this.fade + dt / (this.calm ? 5 : 3));
       this.render(this.back, f, beat);
       this.back.canvas.style.opacity = String(this.fade);
-      if (this.fade >= 1) {
-        // the new scene is fully in: it becomes the front layer
-        [this.front, this.back] = [this.back, this.front];
-        this.front.canvas.style.opacity = '1';
-        this.back.canvas.style.opacity = '0';
-        this.front.canvas.style.zIndex = '0';
-        this.back.canvas.style.zIndex = '1';
-        this.fade = -1;
-      }
+      if (this.fade >= 1) this.finishFade(); // the new scene is fully in: it becomes the front layer
     }
   }
 

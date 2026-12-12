@@ -30,11 +30,12 @@ export function startVisualsWindow(): void {
   channel.onmessage = (e: MessageEvent<VizMessage>) => {
     const m = e.data;
     if (m.type === 'settings') {
-      if (!source || source.sampleRate !== m.sampleRate) {
+      const fresh = !source || source.sampleRate !== m.sampleRate;
+      if (fresh) {
         source = new FeedSource(m.sampleRate);
         stage = new VizStage($<HTMLCanvasElement>('#vw-a'), $<HTMLCanvasElement>('#vw-b'), source);
       }
-      stage!.setMode(m.mode, true);
+      stage!.setMode(m.mode, !fresh); // the first scene cuts in, later changes crossfade
       stage!.calm = m.calm;
       $('#vw-caption').hidden = !m.info;
       $('#vw-wait').hidden = true;

@@ -47,10 +47,15 @@ export function beatPosition(
 /** how the scene changes on its own: with each new song on air, every 32 bars, or never */
 export type VizAuto = 'song' | 'bars' | 'off';
 const AUTO_BEATS = 128; // 32 bars of 4/4
+/** seconds between auto changes: a crossfader rocking between two songs must not flick scenes */
+export const AUTO_COOLDOWN = 30;
 
-/** Should the auto-changer move on to the next scene? `beat` is the on-air beat index (-1 without a grid). */
-export function autoChange(auto: VizAuto, prevTrack: string | null, track: string | null, prevBeat: number, beat: number): boolean {
-  if (auto === 'off' || !track) return false;
+/**
+ * Should the auto-changer move on to the next scene? `beat` is the on-air beat index (-1 without a
+ * grid), `since` the seconds since the last change.
+ */
+export function autoChange(auto: VizAuto, prevTrack: string | null, track: string | null, prevBeat: number, beat: number, since = Infinity): boolean {
+  if (auto === 'off' || !track || since < AUTO_COOLDOWN) return false;
   if (prevTrack && track !== prevTrack) return true; // a new song is on air
   return auto === 'bars' && track === prevTrack && prevBeat >= 0 && beat > prevBeat && Math.floor(beat / AUTO_BEATS) !== Math.floor(prevBeat / AUTO_BEATS);
 }
