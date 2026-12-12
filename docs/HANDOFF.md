@@ -126,6 +126,13 @@ FX → history → automix crossfade), with no console errors:
   the tab is open; HUD with decks, Automix status and the next 5 queue items; Expand = fixed under the top bar (one
   monitor), Esc / V keys, Calm (prefers-reduced-motion). VirtualDJ visuals are proprietary and Milkdrop preset packs
   have unclear authorship, so nothing third-party is bundled.
+- **Session 13**: visuals moved to the top (`src/ui/visuals-panel.ts`, top-bar button, replaces the zoom strip while
+  open). `src/ui/viz/`: `stage.ts` (one analysis per frame, 2D or WebGL canvas, adaptive 3D resolution),
+  `canvas2d.ts` (2D styles incl. Vista Swoosh), `gl.ts` + `shaders.ts` (6 raymarched GLSL ES 1.0 scenes, original,
+  Bryce / Frutiger Aero inspired), `source.ts` (analyser or fed frames). Second monitor: Electron IPC
+  `endodj:displays` / `visuals-open` / `visuals-close` / `visuals-fullscreen` opens `index.html?visuals=1`
+  fullscreen on the chosen display; the page (`visuals-window.ts`) gets frames over BroadcastChannel
+  `endodj-visuals`; in a browser it is a popup.
 - **Fixes**: BPM low-band ripple (40-60 Hz kicks could pull the tempo to 3/4); a track loaded while
   background analysis ran lost its beat grid; Web Audio low/high-pass Q is in dB.
 

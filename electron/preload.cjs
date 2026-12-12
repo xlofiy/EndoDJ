@@ -8,6 +8,19 @@ contextBridge.exposeInMainWorld('endodjNative', {
   pickFolder: () => ipcRenderer.invoke('endodj:pick-folder'),
   pickFiles: () => ipcRenderer.invoke('endodj:pick-files'),
   rescan: () => ipcRenderer.invoke('endodj:rescan'),
+  visuals: {
+    /** @returns {Promise<{id, label, width, height, primary, current}[]>} */
+    displays: () => ipcRenderer.invoke('endodj:displays'),
+    open: (displayId) => ipcRenderer.invoke('endodj:visuals-open', displayId),
+    close: () => ipcRenderer.invoke('endodj:visuals-close'),
+    /** from the visuals window itself */
+    setFullscreen: (on) => ipcRenderer.invoke('endodj:visuals-fullscreen', on),
+    onClosed: (cb) => {
+      const fn = () => cb();
+      ipcRenderer.on('endodj:visuals-closed', fn);
+      return () => ipcRenderer.removeListener('endodj:visuals-closed', fn);
+    },
+  },
   /** @returns {Promise<ArrayBuffer>} */
   readFile: (path) => ipcRenderer.invoke('endodj:read-file', path),
   exists: (path) => ipcRenderer.invoke('endodj:exists', path),

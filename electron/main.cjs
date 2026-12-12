@@ -7,7 +7,7 @@
  * - Grants MIDI (the DDJ-FLX2) and audio-device permissions to that origin only.
  * - Gives the page native folder/file pickers and read access limited to what the user picked.
  */
-const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, screen, session, shell } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -218,16 +218,62 @@ ipcMain.on('endodj:midi-send', (event, bytes) => {
 });
 app.on('before-quit', () => midi.dispose());
 
+// ------------------------------------------------------------------ visuals on another monitor
+
+let mainWin = null;
+let visualsWin = null;
+
+ipcMain.handle('endodj:displays', (event) => {
+  if (!fromOurPage(event)) return null;
+  const here = mainWin && !mainWin.isDestroyed() ? screen.getDisplayMatching(mainWin.getBounds()).id : null;
+  const primary = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    label: d.label || (d.internal ? 'Built-in display' : `Display ${i + 1}`),
+    width: d.size.width,
+    height: d.size.height,
+    primary: d.id === primary,
+    current: d.id === here,
+  }));
+});
+
+ipcMain.handle('endodj:visuals-open', (event, displayId) => {
+  if (!fromOurPage(event)) return false;
+  const display = screen.getAllDisplays().find((d) => d.id === displayId) ?? screen.getPrimaryDisplay();
+  if (visualsWin && !visualsWin.isDestroyed()) visualsWin.close();
+  const { x, y, width, height } = display.bounds;
+  visualsWin = createWindow({ x, y, width, height, title: 'EndoDJ Visuals', path: '/index.html?visuals=1' });
+  visualsWin.once('ready-to-show', () => {
+    visualsWin?.show();
+    visualsWin?.setFullScreen(true);
+  });
+  visualsWin.on('closed', () => {
+    visualsWin = null;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('endodj:visuals-closed');
+  });
+  return true;
+});
+
+ipcMain.handle('endodj:visuals-close', (event) => {
+  if (fromOurPage(event) && visualsWin && !visualsWin.isDestroyed()) visualsWin.close();
+});
+
+ipcMain.handle('endodj:visuals-fullscreen', (event, on) => {
+  if (!fromOurPage(event)) return;
+  BrowserWindow.fromWebContents(event.sender)?.setFullScreen(!!on);
+});
+
 // ------------------------------------------------------------------ window
 
-function createWindow() {
+function createWindow(opts = {}) {
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1100,
     minHeight: 680,
     backgroundColor: '#030a1c',
-    title: 'EndoDJ',
+    title: opts.title ?? 'EndoDJ',
+    ...(opts.width ? { x: opts.x, y: opts.y, width: opts.width, height: opts.height, minWidth: 320, minHeight: 200, show: false } : {}),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -245,7 +291,8 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(`${ORIGIN}/`)) e.preventDefault();
   });
-  void win.loadURL(`${ORIGIN}/index.html`);
+  void win.loadURL(`${ORIGIN}${opts.path ?? '/index.html'}`);
+  return win;
 }
 
 app.whenReady().then(() => {
@@ -270,10 +317,15 @@ app.whenReady().then(() => {
 
   midi.open(undefined); // connect to the DDJ-FLX2 (or the first controller) right away
   midi.watch();
-  createWindow();
+  mainWin = createWindow();
+  // the visuals window belongs to the main one: close it with it
+  mainWin.on('closed', () => {
+    mainWin = null;
+    if (visualsWin && !visualsWin.isDestroyed()) visualsWin.close();
+  });
   setupUpdates();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) mainWin = createWindow();
   });
 });
 

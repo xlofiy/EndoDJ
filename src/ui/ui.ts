@@ -15,6 +15,7 @@ import { PlatterView } from './platter-view';
 import { applyPrefs, loadPrefs, savePrefs, type Prefs } from './prefs';
 import { HOTCUE_COLORS, OverviewView, ZoomView, fitCanvas } from './waveform-view';
 import { renderGuides } from './guides';
+import { VisualsPanel } from './visuals-panel';
 import { native, type UpdateState } from '../library/library';
 
 /** Deck colours (match --deck-a / --deck-b in style.css) */
@@ -84,6 +85,7 @@ interface DeckUI {
 export class UI {
   private decks: DeckUI[] = [];
   private library!: LibraryView;
+  private visuals!: VisualsPanel;
   private meterBuf = new Float32Array(1024);
   private meters!: HTMLCanvasElement[];
   private frame = 0;
@@ -97,12 +99,14 @@ export class UI {
     this.app.onToast = (m, e) => this.toast(m, e);
     this.app.onControl = () => this.syncControls();
     this.library = new LibraryView(this.app, (m, e) => this.toast(m, e));
+    this.visuals = new VisualsPanel(this.app, this.library, (m, e) => this.toast(m, e));
     this.app.onBrowse = (d) => this.library.browse(d);
     for (let i = 0; i < 2; i++) this.buildDeck(i);
     this.buildMixer();
     this.buildTopbar();
     this.buildSplitter();
     this.library.init();
+    this.visuals.init();
     this.buildDialogs();
     this.bindKeyboard();
     // the monitor can receive hundreds of messages a second (jog wheels): redraw once per frame
@@ -1212,7 +1216,7 @@ export class UI {
     this.drawMeter(this.meters[2], meterLevel(eng.masterMeter, this.meterBuf), true);
     setClass($('#rec-btn'), 'on', eng.recording);
     setText($('#rec-time'), eng.recording ? fmtTime((performance.now() - this.recStart) / 1000) : '');
-    this.library.drawVisuals();
+    this.visuals.draw();
     if (++this.frame % 15 === 0) this.syncControls();
     requestAnimationFrame(() => this.tick());
   }

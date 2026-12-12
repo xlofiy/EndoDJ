@@ -37,6 +37,7 @@
       <div class="brand"><div class="orb" aria-hidden="true"></div><span class="wordmark">Endo<b>DJ</b></span></div>
       <button id="midi-status" class="chip" title="Controller settings"><i class="dot"></i><span>No controller</span></button>
       <button id="rec-btn" class="chip" title="Record your mix"><i class="rec-dot"></i>Rec</button>
+      <button id="viz-btn" class="chip" aria-pressed="false" title="Visuals: beat-synced 3D and 2D visuals, also on a second monitor (V)">Visuals</button>
       <button id="am-chip" class="chip on" hidden title="Automix is on — click to open the queue"></button>
       <span id="rec-time" class="mono"></span>
       <div class="spacer"></div>
@@ -57,6 +58,33 @@
       <section id="waveforms">
         <canvas id="zoom-0" class="zoom"></canvas>
         <canvas id="zoom-1" class="zoom"></canvas>
+      </section>
+
+      <section id="visuals" hidden aria-label="Visuals">
+        <canvas id="viz-gl" role="img" aria-label="3D visuals moving with the music"></canvas>
+        <canvas id="viz-2d" role="img" aria-label="Visuals moving with the music"></canvas>
+        <div class="viz-hud">
+          <div class="viz-top">
+            <button id="viz-prev" title="Previous style" aria-label="Previous style">◀</button>
+            <select id="viz-mode" aria-label="Visual style"></select>
+            <button id="viz-next-style" title="Next style" aria-label="Next style">▶</button>
+            <label class="viz-opt" title="Softer motion, no flashing (photosensitivity)"><input id="viz-calm" type="checkbox" /> Calm</label>
+            <label class="viz-opt" title="Show decks, Automix and the queue on the visuals"><input id="viz-info-on" type="checkbox" /> Info</label>
+            <span class="viz-sep"></span>
+            <label id="viz-screen-label" class="viz-opt" for="viz-screen">Screen</label>
+            <select id="viz-screen" title="The monitor the visuals open on"></select>
+            <button id="viz-output" title="Play the visuals fullscreen on the chosen monitor — EndoDJ keeps running here">Show on screen</button>
+            <span class="viz-grow"></span>
+            <button id="viz-big" aria-pressed="false" title="Fill this window (Esc to go back) — Automix keeps mixing">Expand</button>
+            <button id="viz-close" title="Close the visuals (V)" aria-label="Close the visuals">✕</button>
+          </div>
+          <div class="viz-info">
+            <div class="viz-decks"></div>
+            <div class="viz-next"></div>
+            <ol class="viz-queue" aria-label="Up next in the Automix queue"></ol>
+            <button id="viz-open-queue" title="Open the Automix queue to edit it">Edit queue</button>
+          </div>
+        </div>
       </section>
 
       <section id="console">
@@ -96,22 +124,6 @@
             <div id="lib-empty" class="muted"></div>
           </div>
           <div id="looplab" hidden></div>
-          <section id="visuals" hidden aria-label="Visualizer">
-            <canvas id="viz-canvas" role="img" aria-label="Music visualizer, moving with the beat"></canvas>
-            <div class="viz-hud">
-              <div class="viz-top">
-                <div class="viz-modes" role="radiogroup" aria-label="Visualizer style"></div>
-                <label class="viz-calm" title="Softer motion, no flashing (photosensitivity)"><input id="viz-calm" type="checkbox" /> Calm</label>
-                <button id="viz-big" aria-pressed="false" title="Fill the window (Esc to go back) — the decks keep playing and Automix keeps mixing">Expand</button>
-              </div>
-              <div class="viz-info">
-                <div class="viz-decks"></div>
-                <div class="viz-next"></div>
-                <ol class="viz-queue" aria-label="Up next in the Automix queue"></ol>
-                <button id="viz-open-queue" title="Open the Automix queue to edit it">Edit queue</button>
-              </div>
-            </div>
-          </section>
         </div>
       </section>
     </main>

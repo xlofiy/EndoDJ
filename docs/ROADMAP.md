@@ -58,7 +58,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` not started
 ## Phase 3 — Beyond
 - [~] Track parts: PARTS cuts bass / vocal (centre) / instru (sides) / hats with a frequency + stereo split
 - [ ] Real stem separation (vocals / drums / bass / other) — ML model (e.g. Demucs) in WebGPU/ONNX, pre-computed per track
-- [x] Visualizer: 5 original beat-synced visuals in a library tab, expandable, Automix info on screen, Calm mode
+- [x] Visuals: 6 raymarched 3D scenes + 6 2D styles, top-bar panel, second-monitor fullscreen window, Automix info, Calm mode
 - [ ] Video mixing
 - [ ] Streaming-service integration (requires licensed APIs)
 - [ ] Broadcasting / live streaming output

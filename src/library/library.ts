@@ -60,6 +60,14 @@ interface NativeAPI {
   pickFolder(): Promise<{ root: string | null; files: NativeFile[] } | null>;
   pickFiles(): Promise<{ root: string | null; files: NativeFile[] } | null>;
   rescan(): Promise<{ root: string | null; files: NativeFile[] } | null>;
+  /** visuals window on another monitor (desktop app) */
+  visuals?: {
+    displays(): Promise<{ id: number; label: string; width: number; height: number; primary: boolean; current: boolean }[] | null>;
+    open(displayId: number | null): Promise<boolean>;
+    close(): Promise<void>;
+    setFullscreen(on: boolean): Promise<void>;
+    onClosed(cb: () => void): () => void;
+  };
   readFile(path: string): Promise<ArrayBuffer>;
 }
 export const native: NativeAPI | undefined = (window as unknown as { endodjNative?: NativeAPI }).endodjNative;

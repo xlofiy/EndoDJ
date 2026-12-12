@@ -446,10 +446,12 @@ export const GUIDES: Guide[] = [
     figure: libraryFlowSvg,
     caption: 'How music moves through EndoDJ.',
     body: `<ul>
-      <li><b>Visualizer</b> (left list, or press <b>V</b>): beat-synced visuals in the song-list area while the decks
-        stay in view. It shows what is on A and B, when Automix mixes next and the next queued tracks — <b>Edit queue</b>
-        jumps there. <b>Expand</b> fills the window (Esc to go back); Automix keeps mixing. <b>Calm</b> turns off
-        flashing.</li>
+      <li><b>Visuals</b> (top bar, or press <b>V</b>): 3D scenes (Bryce Valley, Chrome Orbs, Aqua Waves, Bliss Hills,
+        Glass Tunnel, Crystal Garden) and 2D styles that breathe with the bass and pulse on the beat. They show where the
+        scrolling waveforms are, with what is on A and B, the Automix countdown and the next queued tracks
+        (<b>Edit queue</b> jumps there). <b>Expand</b> fills the window (Esc to go back); <b>Calm</b> turns off flashing.
+        <b>Screen</b> + <b>Show on screen</b> plays them fullscreen on another monitor while you keep mixing here
+        (in a browser: a window you drag there, double-click for fullscreen).</li>
       <li><b>Filters</b> next to the search box: a BPM range (½× also counts half / double time) and a key — a Camelot
         code or <b>Fits deck A / B</b>. <b>≈A</b> / <b>≈B</b> show what mixes with that deck (±6 % BPM, fitting key);
         <b>✕</b> clears.</li>

@@ -3,22 +3,31 @@
  * Five modes; everything is pre-allocated (particle pools, colour tables, buffers), so a frame
  * allocates nothing — it runs inside the UI's render loop.
  */
-import { bandLevels, beatPulse, type Bands } from './vizmath';
-
-export type VizMode = 'bubbles' | 'bars' | 'tunnel' | 'scope' | 'aurora';
-export const VIZ_MODES: { id: VizMode; name: string }[] = [
-  { id: 'bubbles', name: 'Aero Bubbles' },
-  { id: 'bars', name: 'Spectrum' },
-  { id: 'tunnel', name: 'Beat Tunnel' },
-  { id: 'scope', name: 'Oscilloscope' },
-  { id: 'aurora', name: 'Aurora' },
-];
+import type { Bands } from './vizmath';
 
 /** what the visuals follow: the beat of the deck on air (null when nothing plays) */
 export interface VizBeat {
   phase: number; // 0…1 within the beat
   beat: number; // beat number (bars = beat / 4)
 }
+
+/** one frame of analysed sound, shared by the 2D and 3D renderers (filled in place by the stage) */
+export interface VizFrame {
+  freq: Uint8Array<ArrayBuffer>;
+  wave: Float32Array<ArrayBuffer>;
+  bands: Bands;
+  /** 1 on the beat, decaying until the next one (already softened in Calm mode) */
+  pulse: number;
+  onBeat: boolean;
+  /** seconds since start / since the last frame */
+  t: number;
+  dt: number;
+  /** slowly drifting base hue, 0…360 */
+  hue: number;
+  calm: boolean;
+}
+
+export type Mode2D = 'bubbles' | 'bars' | 'tunnel' | 'scope' | 'aurora' | 'swoosh';
 
 const BUBBLES = 70;
 const RINGS = 12;
@@ -42,43 +51,38 @@ interface Ring {
   alive: boolean;
 }
 
-export class Visualizer {
-  mode: VizMode = 'bubbles';
-  /** softer motion, no flashes: for photosensitive viewers (prefers-reduced-motion) */
-  calm = false;
-  private freq: Uint8Array<ArrayBuffer>;
-  private wave: Float32Array<ArrayBuffer>;
-  private bands: Bands = { bass: 0, mid: 0, high: 0, level: 0 };
+/** The Canvas 2D styles. */
+export class Canvas2DRenderer {
+  private freq!: Uint8Array<ArrayBuffer>;
+  private wave!: Float32Array<ArrayBuffer>;
+  private bands!: Bands;
+  private calm = false;
   private bubbles: Bubble[] = Array.from({ length: BUBBLES }, () => ({ x: 0, y: 0, r: 0, vy: 0, hue: 0, alive: false }));
   private rings: Ring[] = Array.from({ length: RINGS }, () => ({ r: 0, hue: 0, alive: false }));
-  private lastBeat = -1;
-  private hue = 190; // drifts slowly; aqua to start (Frutiger Aero)
+  private hue = 190;
+  private mode: Mode2D = 'bubbles';
   private seed = 1;
   private t = 0;
-
-  constructor(private analyser: AnalyserNode) {
-    this.freq = new Uint8Array(analyser.frequencyBinCount);
-    this.wave = new Float32Array(analyser.fftSize);
-  }
 
   private rnd(): number {
     this.seed = (this.seed * 16807) % 2147483647;
     return this.seed / 2147483647;
   }
 
-  /** Draw one frame. `dt` = seconds since the last frame; `beat` = null when nothing plays. */
-  draw(canvas: HTMLCanvasElement, beat: VizBeat | null, dt: number): void {
+  /** Draw one frame of `mode` from the analysed sound in `f`. */
+  draw(canvas: HTMLCanvasElement, mode: Mode2D, f: VizFrame): void {
     const g = canvas.getContext('2d');
     if (!g) return;
     const W = canvas.width;
     const H = canvas.height;
-    this.analyser.getByteFrequencyData(this.freq);
-    bandLevels(this.freq, this.analyser.context.sampleRate, this.bands);
-    const pulse = beat ? beatPulse(beat.phase) * (this.calm ? 0.3 : 1) : 0;
-    const onBeat = !!beat && beat.beat !== this.lastBeat;
-    if (beat) this.lastBeat = beat.beat;
-    this.t += dt;
-    this.hue = (this.hue + dt * (this.calm ? 2 : 4 + this.bands.high * 30)) % 360;
+    this.freq = f.freq;
+    this.wave = f.wave;
+    this.bands = f.bands;
+    this.calm = f.calm;
+    this.hue = f.hue;
+    this.t = f.t;
+    const { pulse, onBeat, dt } = f;
+    this.mode = mode;
 
     // fade the previous frame instead of clearing: soft trails
     g.globalCompositeOperation = 'source-over';
@@ -98,6 +102,9 @@ export class Visualizer {
         break;
       case 'aurora':
         this.drawAurora(g, W, H, pulse);
+        break;
+      case 'swoosh':
+        this.drawSwoosh(g, W, H, pulse);
         break;
       default:
         this.drawBubbles(g, W, H, pulse, onBeat, dt);
@@ -211,7 +218,6 @@ export class Visualizer {
 
   /** the waveform itself as a glowing line, thicker on the beat */
   private drawScope(g: CanvasRenderingContext2D, W: number, H: number, pulse: number): void {
-    this.analyser.getFloatTimeDomainData(this.wave);
     const n = this.wave.length;
     const mid = H / 2;
     g.strokeStyle = HUES[Math.floor(this.hue)];
@@ -247,5 +253,39 @@ export class Visualizer {
       }
       g.stroke();
     }
+  }
+
+  /**
+   * Vista-style light swooshes: wide luminous bands sweeping across a deep blue sky, each one a
+   * soft gradient-like stack of thin strokes. The bass swells them, the beat brightens them.
+   */
+  private drawSwoosh(g: CanvasRenderingContext2D, W: number, H: number, pulse: number): void {
+    const { bass, mid, high } = this.bands;
+    const steps = 64;
+    for (let k = 0; k < 3; k++) {
+      const hue = Math.floor((this.hue + 150 + k * 25) % 360);
+      for (let layer = 0; layer < 9; layer++) {
+        const spread = (layer - 4) / 4; // -1 … 1 across the band
+        g.strokeStyle = HUES_SOFT[hue];
+        g.globalAlpha = (1 - Math.abs(spread)) * (0.18 + pulse * 0.12 + bass * 0.1);
+        g.lineWidth = H * 0.012;
+        g.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const p = i / steps;
+          const x = p * W;
+          const swing = Math.sin(p * Math.PI * (1.2 + k * 0.3) + this.t * (0.25 + k * 0.1) + k * 2);
+          const y =
+            H * (0.62 - k * 0.12) -
+            p * H * 0.28 +
+            swing * H * (0.12 + bass * 0.08) +
+            spread * H * (0.05 + mid * 0.05) * (0.6 + p) +
+            Math.sin(p * 30 + this.t * 2 + layer) * H * 0.004 * high;
+          if (i) g.lineTo(x, y);
+          else g.moveTo(x, y);
+        }
+        g.stroke();
+      }
+    }
+    g.globalAlpha = 1;
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandLevels, beatPosition, beatPulse } from '../src/ui/vizmath';
+import { bandLevels, beatPosition, beatPulse } from '../src/ui/viz/vizmath';
 
 describe('visualizer maths', () => {
   it('splits a spectrum into bass, mid and high', () => {
