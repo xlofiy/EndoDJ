@@ -1181,6 +1181,7 @@ export class UI {
           this.library.browse(e.code === 'ArrowUp' ? -1 : 1);
           break;
         case 'Enter':
+          if (!this.library.listVisible) break; // the song list is hidden (Loop Lab / Visualizer)
           e.preventDefault();
           this.app.loadSelectedToFreeDeck();
           break;
@@ -1211,6 +1212,7 @@ export class UI {
     this.drawMeter(this.meters[2], meterLevel(eng.masterMeter, this.meterBuf), true);
     setClass($('#rec-btn'), 'on', eng.recording);
     setText($('#rec-time'), eng.recording ? fmtTime((performance.now() - this.recStart) / 1000) : '');
+    this.library.drawVisuals();
     if (++this.frame % 15 === 0) this.syncControls();
     requestAnimationFrame(() => this.tick());
   }

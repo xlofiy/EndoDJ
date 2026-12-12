@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { bandLevels, beatPosition, beatPulse } from '../src/ui/vizmath';
+
+describe('visualizer maths', () => {
+  it('splits a spectrum into bass, mid and high', () => {
+    const freq = new Uint8Array(512); // 44.1 kHz → ~43 Hz per bin
+    for (let i = 1; i <= 2; i++) freq[i] = 255; // bins centred at 65 and 108 Hz: bass only
+    const out = bandLevels(freq, 44100, { bass: 0, mid: 0, high: 0, level: 0 });
+    expect(out.bass).toBeGreaterThan(0.7);
+    expect(out.mid).toBe(0);
+    expect(out.high).toBe(0);
+    freq.fill(255);
+    expect(bandLevels(freq, 44100, out)).toEqual({ bass: 1, mid: 1, high: 1, level: 1 });
+  });
+
+  it('pulses on the beat and fades before the next', () => {
+    expect(beatPulse(0)).toBe(1);
+    expect(beatPulse(0.5)).toBeLessThan(0.1);
+    expect(beatPulse(1.0)).toBe(1); // next beat
+  });
+
+  it('finds the beat and its phase from the grid', () => {
+    expect(beatPosition({ bpm: 120, firstBeat: 0.25 }, 1.5)).toEqual({ phase: 0.5, beat: 2 });
+    expect(beatPosition({ bpm: 120, firstBeat: 0.25 }, 0)).toEqual({ phase: 0.5, beat: -1 });
+  });
+});

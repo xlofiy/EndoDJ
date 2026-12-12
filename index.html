@@ -96,6 +96,22 @@
             <div id="lib-empty" class="muted"></div>
           </div>
           <div id="looplab" hidden></div>
+          <section id="visuals" hidden aria-label="Visualizer">
+            <canvas id="viz-canvas" role="img" aria-label="Music visualizer, moving with the beat"></canvas>
+            <div class="viz-hud">
+              <div class="viz-top">
+                <div class="viz-modes" role="radiogroup" aria-label="Visualizer style"></div>
+                <label class="viz-calm" title="Softer motion, no flashing (photosensitivity)"><input id="viz-calm" type="checkbox" /> Calm</label>
+                <button id="viz-big" aria-pressed="false" title="Fill the window (Esc to go back) — the decks keep playing and Automix keeps mixing">Expand</button>
+              </div>
+              <div class="viz-info">
+                <div class="viz-decks"></div>
+                <div class="viz-next"></div>
+                <ol class="viz-queue" aria-label="Up next in the Automix queue"></ol>
+                <button id="viz-open-queue" title="Open the Automix queue to edit it">Edit queue</button>
+              </div>
+            </div>
+          </section>
         </div>
       </section>
     </main>

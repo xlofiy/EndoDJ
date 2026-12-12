@@ -12,8 +12,12 @@ import { AUTOMIX_ID, HISTORY_ID, Library } from '../library/library';
 import { folderTree, inFolder, type Folder } from '../library/folders';
 import { isFiltering, matchesFilter, NO_FILTER, type TrackFilter } from '../library/filters';
 import { keyName } from '../audio/key';
+import { Visualizer, VIZ_MODES, type VizMode } from './visualizer';
+import { beatPosition } from './vizmath';
+import { fitCanvas } from './waveform-view';
 
 export const LOOPLAB_VIEW = '__looplab__';
+export const VISUALS_VIEW = '__visuals__';
 /** view id prefix for a music sub-folder */
 const FOLDER = 'folder:';
 
@@ -110,6 +114,11 @@ export class LibraryView {
     return this.view === 'all' || this.view.startsWith(FOLDER);
   }
 
+  /** the song list is on screen (not Loop Lab or the Visualizer) */
+  get listVisible(): boolean {
+    return this.view !== LOOPLAB_VIEW && this.view !== VISUALS_VIEW;
+  }
+
   get rowIds(): string[] {
     return this.rows.map((r) => r.id);
   }
@@ -172,7 +181,28 @@ export class LibraryView {
   init(): void {
     const lib = this.app.library;
     this.initFilters();
-    window.setInterval(() => this.updateNext(), 500);
+    window.setInterval(() => {
+      this.updateNext();
+      this.updateVisualsInfo();
+    }, 500);
+    // V opens / closes the visualizer, Esc shrinks it (not while typing in a field)
+    window.addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement;
+      const typing =
+        (t.tagName === 'INPUT' && !['checkbox', 'range', 'radio'].includes((t as HTMLInputElement).type)) ||
+        t.tagName === 'TEXTAREA' ||
+        t.tagName === 'SELECT' ||
+        t.isContentEditable;
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('dialog[open]')) return;
+      if (e.key === 'Escape' && el('#visuals').classList.contains('big')) {
+        this.setVisualsBig(false);
+        e.preventDefault();
+      } else if (e.key === 'v' || e.key === 'V') {
+        this.view = this.view === VISUALS_VIEW ? 'all' : VISUALS_VIEW;
+        this.render();
+        e.preventDefault();
+      }
+    });
     el('#am-chip').onclick = () => {
       this.view = AUTOMIX_ID;
       this.amTab = 'queue';
@@ -291,9 +321,16 @@ export class LibraryView {
     this.renderToolbar();
     this.renderSubbar();
     const isLoopLab = this.view === LOOPLAB_VIEW;
-    el('#lib-table-wrap').hidden = isLoopLab;
+    const isVisuals = this.view === VISUALS_VIEW;
+    el('#lib-table-wrap').hidden = isLoopLab || isVisuals;
     el('#looplab').hidden = !isLoopLab;
-    el('#lib-filter').hidden = isLoopLab;
+    el('#visuals').hidden = !isVisuals;
+    if (!isVisuals) this.setVisualsBig(false);
+    el('#lib-filter').hidden = isLoopLab || isVisuals;
+    if (isVisuals) {
+      this.renderVisualsHud();
+      return;
+    }
     el<HTMLInputElement>('#lib-search').placeholder = isLoopLab ? 'Search loops…' : 'Search title, artist, BPM…';
     if (isLoopLab) {
       this.renderLoopLab();
@@ -333,6 +370,7 @@ export class LibraryView {
     side.innerHTML =
       item('all', 'All tracks', lib.tracks.size, false) +
       item(LOOPLAB_VIEW, 'Loop Lab', LOOPS.length, false) +
+      item(VISUALS_VIEW, 'Visualizer', '', false) +
       item(HISTORY_ID, 'History', lib.sessionHistory().length, false) +
       (folders.length ? '<div class="label group folders-head">Folders<button id="rescan" title="Look for new files and sub-folders">⟳</button></div>' : '') +
       folders.map((f) => item(FOLDER + f.path, f.name, f.count, false, f.depth)).join('') +
@@ -552,6 +590,135 @@ export class LibraryView {
     this.toast(`"${p.name}" is in the queue. Switch Automix on to play it.`);
   }
 
+  // ------------------------------------------------------------------ visualizer
+
+  private viz: Visualizer | null = null;
+  private vizPrefs: { mode: VizMode; calm: boolean } = (() => {
+    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try {
+      return { mode: 'bubbles' as VizMode, calm, ...(JSON.parse(localStorage.getItem('endodj.viz.v1') ?? '{}') as object) };
+    } catch {
+      return { mode: 'bubbles' as VizMode, calm };
+    }
+  })();
+  private lastVizFrame = 0;
+  private vizBeat = { phase: 0, beat: 0 };
+  private vizHudHtml = '';
+
+  private saveVizPrefs(): void {
+    try {
+      localStorage.setItem('endodj.viz.v1', JSON.stringify(this.vizPrefs));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  /** Expanded: the visuals fill the window under the top bar (one monitor), decks keep playing. */
+  private setVisualsBig(big: boolean): void {
+    const v = el('#visuals');
+    if (v.classList.contains('big') === big) return;
+    v.classList.toggle('big', big);
+    const b = el('#viz-big');
+    b.setAttribute('aria-pressed', String(big));
+    b.textContent = big ? 'Shrink' : 'Expand';
+  }
+
+  /** Style buttons + Calm. The buttons are built once and then only updated, so keyboard focus stays put. */
+  private renderVisualsHud(): void {
+    const modes = el('.viz-modes');
+    if (!modes.childElementCount) {
+      modes.innerHTML = VIZ_MODES.map((m) => `<button role="radio" data-viz="${m.id}">${m.name}</button>`).join('');
+      const buttons = [...modes.querySelectorAll<HTMLButtonElement>('[data-viz]')];
+      const select = (b: HTMLButtonElement) => {
+        this.vizPrefs.mode = b.dataset.viz as VizMode;
+        this.saveVizPrefs();
+        this.renderVisualsHud();
+        b.focus();
+      };
+      buttons.forEach((b, i) => {
+        b.onclick = () => select(b);
+        // radio group keys: arrows move between styles
+        b.onkeydown = (e) => {
+          const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+          if (!d) return;
+          e.preventDefault();
+          e.stopPropagation(); // not the library's arrow-key browsing
+          select(buttons[(i + d + buttons.length) % buttons.length]);
+        };
+      });
+    }
+    modes.querySelectorAll<HTMLButtonElement>('[data-viz]').forEach((b) => {
+      const on = b.dataset.viz === this.vizPrefs.mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1; // roving tab stop
+    });
+    const calm = el<HTMLInputElement>('#viz-calm');
+    calm.checked = this.vizPrefs.calm;
+    calm.onchange = () => {
+      this.vizPrefs.calm = calm.checked;
+      this.saveVizPrefs();
+    };
+    el('#viz-big').onclick = () => this.setVisualsBig(!el('#visuals').classList.contains('big'));
+    el('#viz-open-queue').onclick = () => {
+      this.view = AUTOMIX_ID;
+      this.amTab = 'queue';
+      this.render();
+    };
+    this.vizHudHtml = '';
+    this.updateVisualsInfo();
+  }
+
+  /** Decks, Automix countdown and the next queued tracks (twice a second while the tab is open). */
+  private updateVisualsInfo(): void {
+    if (this.view !== VISUALS_VIEW) return;
+    const lib = this.app.library;
+    const eng = this.app.engine;
+    const deckLine = (i: number) => {
+      const d = eng.decks[i];
+      const t = d.track;
+      const state = d.playing ? '▶' : t ? '❚❚' : '—';
+      return `<div class="viz-deck deck-${i}"><b>${i ? 'B' : 'A'}</b> ${state} ${t ? `${esc(t.title)} <span class="muted">${esc(t.artist)}${d.grid ? ` · ${d.effectiveBpm.toFixed(1)} BPM` : ''}</span>` : '<span class="muted">empty</span>'}</div>`;
+    };
+    const q = lib.playlist(AUTOMIX_ID);
+    const upcoming = q ? q.trackIds.slice(q.cursor ?? 0, (q.cursor ?? 0) + 5) : [];
+    const name = (id: string) => {
+      if (id.startsWith(LOOP_PREFIX)) return `＋ ${esc(findLoop(id.slice(LOOP_PREFIX.length))?.name ?? 'loop')} <span class="muted">(layer)</span>`;
+      const r = lib.tracks.get(id);
+      return r ? `${esc(r.title)} <span class="muted">${esc(r.artist)}${r.bpm > 0 ? ` · ${r.bpm.toFixed(0)}` : ''}</span>` : '<span class="muted">missing track</span>';
+    };
+    const am = this.app.automix;
+    const status = am.enabled ? (el('#am-chip').textContent || 'Automix on') : 'Automix off — switch it on in the Automix queue';
+    const decks = deckLine(0) + deckLine(1);
+    const queue = upcoming.length ? upcoming.map((id) => `<li>${name(id)}</li>`).join('') : '<li class="muted">The queue is empty</li>';
+    const key = `${decks}\n${status}\n${queue}`;
+    if (key === this.vizHudHtml) return; // keep the DOM still when nothing changed
+    this.vizHudHtml = key;
+    el('.viz-decks').innerHTML = decks;
+    el('.viz-next').textContent = status;
+    el('.viz-queue').innerHTML = queue;
+  }
+
+  /** One visualizer frame; called from the UI render loop, does nothing unless the tab is open. */
+  drawVisuals(): void {
+    if (this.view !== VISUALS_VIEW) return;
+    const canvas = el<HTMLCanvasElement>('#viz-canvas');
+    if (!canvas.clientWidth) return;
+    fitCanvas(canvas);
+    this.viz ??= new Visualizer(this.app.engine.masterMeter);
+    this.viz.mode = this.vizPrefs.mode;
+    this.viz.calm = this.vizPrefs.calm;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - (this.lastVizFrame || now)) / 1000);
+    this.lastVizFrame = now;
+    // follow the deck on air: the playing one, or with both playing the crossfader side
+    const [a, b] = this.app.engine.decks;
+    const aOn = a.playing && !!a.grid;
+    const bOn = b.playing && !!b.grid;
+    const deck = aOn && bOn ? (this.app.engine.crossfader <= 0.5 ? a : b) : aOn ? a : bOn ? b : null;
+    this.viz.draw(canvas, deck?.grid ? beatPosition(deck.grid, deck.time, this.vizBeat) : null, dt);
+  }
+
   private mixSettingsOpen = false;
   private subbarHtml = '';
 
@@ -612,7 +779,7 @@ export class LibraryView {
     const lib = this.app.library;
     const exp = el('#lib-export');
     const playlist = lib.playlist(this.view);
-    if (this.view === LOOPLAB_VIEW) {
+    if (this.view === LOOPLAB_VIEW || this.view === VISUALS_VIEW) {
       exp.innerHTML = '';
       return;
     }
@@ -807,7 +974,7 @@ export class LibraryView {
 
   /** Move the selection (controller browse encoder / arrow keys). */
   browse(delta: number): void {
-    if (!this.rows.length || this.view === LOOPLAB_VIEW) return;
+    if (!this.rows.length || this.view === LOOPLAB_VIEW || this.view === VISUALS_VIEW) return;
     const cur = this.app.selectedTrackId ? this.rows.findIndex((r) => r.id === this.app.selectedTrackId) : -1;
     const next = Math.max(0, Math.min(this.rows.length - 1, cur + delta));
     this.app.selectedTrackId = this.rows[next].id;

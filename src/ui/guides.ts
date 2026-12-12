@@ -446,6 +446,10 @@ export const GUIDES: Guide[] = [
     figure: libraryFlowSvg,
     caption: 'How music moves through EndoDJ.',
     body: `<ul>
+      <li><b>Visualizer</b> (left list, or press <b>V</b>): beat-synced visuals in the song-list area while the decks
+        stay in view. It shows what is on A and B, when Automix mixes next and the next queued tracks — <b>Edit queue</b>
+        jumps there. <b>Expand</b> fills the window (Esc to go back); Automix keeps mixing. <b>Calm</b> turns off
+        flashing.</li>
       <li><b>Filters</b> next to the search box: a BPM range (½× also counts half / double time) and a key — a Camelot
         code or <b>Fits deck A / B</b>. <b>≈A</b> / <b>≈B</b> show what mixes with that deck (±6 % BPM, fitting key);
         <b>✕</b> clears.</li>

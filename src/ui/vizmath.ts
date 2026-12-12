@@ -1,0 +1,45 @@
+/** Pure helpers for the visualizer (tested): frequency bands and beat pulses. */
+
+export interface Bands {
+  bass: number; // 0…1, ~20-150 Hz
+  mid: number; // ~150 Hz-2 kHz
+  high: number; // ~2-12 kHz
+  level: number; // overall
+}
+
+/** Band levels from analyser byte frequency data (0…255 per bin). Writes into `out` (no allocation). */
+/** mean level (0…1) of the bins whose centre frequency lies in [lo, hi) — bands never share a bin */
+function avg(freq: Uint8Array, hzPerBin: number, lo: number, hi: number): number {
+  const a = Math.max(1, Math.ceil(lo / hzPerBin - 0.5));
+  const b = Math.min(freq.length - 1, Math.ceil(hi / hzPerBin - 0.5) - 1);
+  let s = 0;
+  for (let i = a; i <= b; i++) s += freq[i];
+  return b >= a ? s / ((b - a + 1) * 255) : 0;
+}
+
+export function bandLevels(freq: Uint8Array, sampleRate: number, out: Bands): Bands {
+  const hz = sampleRate / 2 / freq.length;
+  out.bass = avg(freq, hz, 20, 150);
+  out.mid = avg(freq, hz, 150, 2000);
+  out.high = avg(freq, hz, 2000, 12000);
+  out.level = (out.bass * 2 + out.mid + out.high) / 4;
+  return out;
+}
+
+/** 1 on the beat, decaying towards 0 before the next one (phase = position within the beat, 0…1). */
+export function beatPulse(phase: number, sharpness = 5): number {
+  const p = phase - Math.floor(phase);
+  return Math.exp(-p * sharpness);
+}
+
+/** Position within the beat (0…1) and the beat number, from a deck's grid and time. */
+export function beatPosition(
+  grid: { bpm: number; firstBeat: number },
+  timeSec: number,
+  out: { phase: number; beat: number } = { phase: 0, beat: 0 },
+): { phase: number; beat: number } {
+  const b = ((timeSec - grid.firstBeat) * grid.bpm) / 60;
+  out.beat = Math.floor(b);
+  out.phase = b - out.beat;
+  return out;
+}

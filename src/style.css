@@ -1588,3 +1588,118 @@ body.lowfx .sun::after {
 .lib-filter select {
   max-width: 116px;
 }
+
+/* ------------------------------------------------------------------ visualizer (library tab) */
+#visuals {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  border-radius: 0 0 var(--r-lg) 0;
+  overflow: hidden;
+  background: #020a1a;
+}
+#visuals[hidden] {
+  display: none;
+}
+/* expanded: fills the window under the top bar, so one monitor is enough; the top bar (Automix chip) stays */
+#visuals.big {
+  position: fixed;
+  inset: 52px 8px 8px 8px;
+  z-index: 90;
+  border-radius: var(--r-lg);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+}
+#viz-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.viz-hud {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px;
+  pointer-events: none;
+  color: #eaf6ff;
+}
+.viz-hud button,
+.viz-hud label,
+.viz-hud input {
+  pointer-events: auto;
+}
+.viz-top {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.viz-modes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.viz-calm {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(2 10 26 / 0.6);
+}
+#viz-big {
+  margin-left: auto;
+}
+/* readable over any visual: solid dark panel, no backdrop-filter (render loop cost) */
+.viz-info {
+  align-self: flex-start;
+  max-height: calc(100% - 44px);
+  overflow: auto;
+  max-width: min(560px, 100%);
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: rgb(2 10 26 / 0.72);
+  border: 1px solid rgb(150 200 255 / 0.25);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.viz-info .muted {
+  color: #9fbad8;
+}
+.viz-deck b {
+  display: inline-block;
+  width: 18px;
+  text-align: center;
+  border-radius: 4px;
+  color: #fff;
+  margin-right: 4px;
+}
+.viz-deck.deck-0 b {
+  background: var(--deck-a);
+}
+.viz-deck.deck-1 b {
+  background: var(--deck-b);
+}
+.viz-next {
+  margin: 4px 0 2px;
+  font-weight: 700;
+  color: #ffd56a;
+}
+.viz-queue {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+.viz-queue li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  #visuals.big {
+    box-shadow: none;
+  }
+}

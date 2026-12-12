@@ -121,6 +121,11 @@ FX → history → automix crossfade), with no console errors:
   "Saved loop", controls `deckN.savedloopN` / `savedloopClearN`, tested); beat-grid editing (`nudgeGrid`, `downbeatAt`,
   `tapBpm` in mixmath, tested; ◂ ▸ TAP and click-to-type BPM; GRID and BPM changes now keep bar alignment);
   library filters (`src/library/filters.ts`, tested: BPM range with half/double, Camelot or fits-deck key, ≈A/≈B).
+- **Session 12**: Visualizer tab (`VISUALS_VIEW` in library-view; `src/ui/visualizer.ts` 5 original Canvas 2D modes,
+  pooled / pre-allocated; `src/ui/vizmath.ts` tested). Drawn from `engine.masterMeter` in the UI render loop only while
+  the tab is open; HUD with decks, Automix status and the next 5 queue items; Expand = fixed under the top bar (one
+  monitor), Esc / V keys, Calm (prefers-reduced-motion). VirtualDJ visuals are proprietary and Milkdrop preset packs
+  have unclear authorship, so nothing third-party is bundled.
 - **Fixes**: BPM low-band ripple (40-60 Hz kicks could pull the tempo to 3/4); a track loaded while
   background analysis ran lost its beat grid; Web Audio low/high-pass Q is in dB.
 
