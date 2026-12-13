@@ -7,7 +7,7 @@ import { GLRenderer } from './gl';
 import type { Scene, VizBeat, VizFrame } from './scene';
 import { SCENES } from './scenes';
 import type { VizSource } from './source';
-import { bandLevels, beatPulse } from './vizmath';
+import { bandLevels, beatPulse, nextScene } from './vizmath';
 
 export type VizMode = string;
 export type { VizBeat };
@@ -17,6 +17,7 @@ export const isVizMode = (m: unknown): m is VizMode => SCENES.some((s) => s.id =
 /** render height cap in pixels (the soft upscale is part of the look, like a 90s screensaver) */
 const MAX_LINES = 720;
 const sceneOf = (id: VizMode): Scene => SCENES.find((s) => s.id === id) ?? SCENES[0];
+const SCENE_IDS = SCENES.map((s) => s.id);
 
 interface Layer {
   canvas: HTMLCanvasElement;
@@ -26,6 +27,8 @@ interface Layer {
 
 export class VizStage {
   calm = false;
+  /** ids of the scenes left out of the cycle: the one compiled ahead is the next enabled one */
+  off: readonly string[] = [];
   private frame: VizFrame;
   private lastBeat = -1;
   /** the layer on screen, and the one fading in (during a crossfade) */
@@ -77,7 +80,7 @@ export class VizStage {
       this.front.scene = scene;
       this.fade = -1;
       this.back.canvas.style.opacity = '0';
-      this.back.gl.warm(SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length]);
+      this.back.gl.warm(this.after(scene));
       return;
     }
     if (this.fade >= 0) this.finishFade(); // a change mid-fade: the half-faded scene takes over, no pop
@@ -93,8 +96,11 @@ export class VizStage {
     this.back.canvas.style.zIndex = '1';
     this.fade = -1;
     // the next scene in the set will fade in on this layer: compile it now, between changes
-    const i = SCENES.indexOf(this.front.scene);
-    this.back.gl.warm(SCENES[(i + 1) % SCENES.length]);
+    this.back.gl.warm(this.after(this.front.scene));
+  }
+
+  private after(scene: Scene): Scene {
+    return sceneOf(nextScene(SCENE_IDS, this.off, scene.id, 1));
   }
 
   /** the canvas showing the current scene (video capture reads it) */

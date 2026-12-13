@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoChange, bandLevels, beatPosition, beatPulse } from '../src/ui/viz/vizmath';
+import { autoChange, bandLevels, beatPosition, beatPulse, nextScene } from '../src/ui/viz/vizmath';
 
 describe('visualizer maths', () => {
   it('splits a spectrum into bass, mid and high', () => {
@@ -37,4 +37,16 @@ describe('visualizer maths', () => {
     expect(autoChange('song', 'b', 'a', 10, 11, 5)).toBe(false); // crossfader flicked back within the cooldown
     expect(autoChange('song', 'b', 'a', 10, 11, 31)).toBe(true);
   });
+
+  it('steps through the enabled scenes only', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    expect(nextScene(ids, ['b'], 'a', 1)).toBe('c');
+    expect(nextScene(ids, ['a'], 'd', 1)).toBe('b'); // wraps around
+    expect(nextScene(ids, ['d'], 'a', -1)).toBe('c'); // backwards, wrapping
+    expect(nextScene(ids, ['b', 'c'], 'b', 1)).toBe('d'); // from a scene that was just switched off
+    expect(nextScene(ids, ['a'], 'gone', 1)).toBe('b'); // unknown current: from the start
+    expect(nextScene(ids, ['b', 'c', 'd'], 'a', 1)).toBe('a'); // the only one left stays
+    expect(nextScene(ids, ['a', 'b', 'c', 'd', 'old'], 'a', 1)).toBe('b'); // all off (stale ids too): all on
+  });
 });
+

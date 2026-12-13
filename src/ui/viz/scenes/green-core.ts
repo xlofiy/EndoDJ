@@ -55,7 +55,7 @@ vec3 gcBladeShade(vec3 p, vec3 n, vec3 rd, float edge, bool outer) {
 /* plasma: a soft lime core and six wandering filaments from the centre to the glass */
 vec3 gcFil(int i) {
   float fi = float(i);
-  float a = fi * 2.39996 + uTime * (0.05 + 0.1 * uMid);
+  float a = fi * 2.39996 + uTime * 0.08 + 0.3 * uMid; // never uTime * (band): a band jump would leap by uTime * delta
   float z = 1.0 - (fi + 0.5) / 3.0;
   float s = sqrt(max(1.0 - z * z, 0.0));
   return vec3(cos(a) * s, z, sin(a) * s);
@@ -64,7 +64,7 @@ vec3 gcFil(int i) {
    stretch of the chord within 0.4 of the filament's axis (the wobble stays within 0.18; farther adds < 1%) */
 float gcPlasma(vec3 p, vec3 r1, float tx) {
   float g = 0.0;
-  float crack = floor(uTime * (6.0 + 14.0 * uHigh));
+  float crack = floor(uTime * 10.0);
   for (int i = 0; i < 6; i++) {
     vec3 d = gcFil(i);
     // closest approach of the chord line to the axis line, and how long the chord stays near it
@@ -101,7 +101,7 @@ void main() {
   vec3 col = gcBg(rd, 0.0);
   float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
   float swell = 0.04 * clamp(uBass, 0.0, 1.0) + 0.015 * (0.5 + 0.5 * cos(6.2832 * ph)); // a smooth breath that peaks on the beat
-  float spin = t * (0.12 + 0.18 * uMid);
+  float spin = t * 0.2 + 0.15 * uMid; // a constant rate, the mids only nudge it (see gcFil)
   // axes within 7.4 deg of vertical (band poles within 15 deg), so the bands stack like armour rings and never cross into an X
   float pr = t * 0.09;
   mat3 m0 = gcRot(vec3(sin(pr) * 0.13, 1.0, cos(pr) * 0.13), spin + 0.5);

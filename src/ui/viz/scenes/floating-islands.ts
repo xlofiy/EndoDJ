@@ -150,7 +150,7 @@ void main() {
       float dz = abs(p.x - I.x - ox);
       float drop = I.y + 0.15 * I.w - p.y;
       if (drop < 0.0 || dz > w + drop * 0.04) continue;
-      float streak = noise(vec2(dz * 2.5 + I.x, drop * 0.2 - t * (2.5 + uHigh * 2.0)));
+      float streak = noise(vec2(dz * 2.5 + I.x, drop * 0.2 - t * 3.2 - uHigh * 0.5));
       float a = smoothstep(w + drop * 0.04, w * 0.6, dz) * exp(-drop * 0.045) * (0.6 + 0.4 * streak);
       vec3 wc = mix(vec3(0.55, 0.88, 1.0), vec3(1.0), streak * (0.7 + 0.5 * uHigh));
       float s3 = streak * streak * streak;

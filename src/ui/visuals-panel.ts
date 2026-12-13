@@ -13,7 +13,7 @@ import { esc, type LibraryView } from './library-view';
 import { AnalyserSource } from './viz/source';
 import { isVizMode, VIZ_MODES, VizStage, type VizMode } from './viz/stage';
 import { crossfaderGains, faderToGain } from '../audio/mixmath';
-import { AUTO_COOLDOWN, autoChange, beatPosition, type VizAuto } from './viz/vizmath';
+import { AUTO_COOLDOWN, autoChange, beatPosition, nextScene, type VizAuto } from './viz/vizmath';
 
 export const VIZ_CHANNEL = 'endodj-visuals';
 
@@ -21,7 +21,7 @@ export const VIZ_CHANNEL = 'endodj-visuals';
 export type VizMessage =
   | { type: 'hello' }
   | { type: 'bye' }
-  | { type: 'settings'; mode: VizMode; calm: boolean; sampleRate: number; info: boolean }
+  | { type: 'settings'; mode: VizMode; calm: boolean; sampleRate: number; info: boolean; off: string[] }
   | { type: 'frame'; freq: Uint8Array; wave: Float32Array; beat: { phase: number; beat: number } | null; dt: number }
   | { type: 'info'; now: string; next: string };
 
@@ -35,15 +35,18 @@ interface Display {
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const VIZ_IDS = VIZ_MODES.map((m) => m.id);
 
 export class VisualsPanel {
   private stage: VizStage | null = null;
-  private prefs: { mode: VizMode; calm: boolean; info: boolean; display: number | null; auto: VizAuto } = (() => {
+  /** `off`: ids of the scenes left out of the cycle (by id, so scenes added later come in on) */
+  private prefs: { mode: VizMode; calm: boolean; info: boolean; display: number | null; auto: VizAuto; off: string[] } = (() => {
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const base = { mode: 'bryce' as VizMode, calm, info: true, display: null as number | null, auto: 'song' as VizAuto };
+    const base = { mode: 'bryce' as VizMode, calm, info: true, display: null as number | null, auto: 'song' as VizAuto, off: [] as string[] };
     try {
       const saved = JSON.parse(localStorage.getItem('endodj.viz.v2') ?? '{}') as Partial<typeof base>;
-      return { ...base, ...saved, mode: isVizMode(saved.mode) ? saved.mode : base.mode };
+      const off = Array.isArray(saved.off) ? saved.off.filter((id): id is string => typeof id === 'string') : [];
+      return { ...base, ...saved, mode: isVizMode(saved.mode) ? saved.mode : base.mode, off };
     } catch {
       return base;
     }
@@ -78,6 +81,20 @@ export class VisualsPanel {
     auto.onchange = () => this.save({ auto: auto.value as VizAuto });
     $('#viz-prev').onclick = () => this.step(-1);
     $('#viz-next-style').onclick = () => this.step(1);
+    const list = $('#viz-scenes-list');
+    list.innerHTML = VIZ_MODES.map((m) => `<label><input type="checkbox" value="${m.id}" /> ${esc(m.name)}</label>`).join('');
+    list.onchange = (e) => {
+      const box = e.target as HTMLInputElement;
+      const off = box.checked ? this.prefs.off.filter((id) => id !== box.value) : [...this.prefs.off, box.value];
+      if (VIZ_MODES.every((m) => off.includes(m.id))) {
+        box.checked = true; // never zero scenes in the cycle
+        this.toast('Keep at least one scene ticked.');
+        return;
+      }
+      this.save({ off });
+    };
+    $('#viz-scenes').onclick = () => $<HTMLDialogElement>('#viz-scenes-dlg').showModal();
+    $('#viz-scenes-all').onclick = () => this.save({ off: [] });
     const calm = $<HTMLInputElement>('#viz-calm');
     calm.onchange = () => this.save({ calm: calm.checked });
     const info = $<HTMLInputElement>('#viz-info-on');
@@ -138,8 +155,7 @@ export class VisualsPanel {
   }
 
   private step(d: number): void {
-    const i = VIZ_MODES.findIndex((m) => m.id === this.prefs.mode);
-    this.setMode(VIZ_MODES[(i + d + VIZ_MODES.length) % VIZ_MODES.length].id);
+    this.setMode(nextScene(VIZ_IDS, this.prefs.off, this.prefs.mode, d));
   }
 
   private setOpen(open: boolean): void {
@@ -166,6 +182,7 @@ export class VisualsPanel {
     $<HTMLInputElement>('#viz-calm').checked = this.prefs.calm;
     $<HTMLSelectElement>('#viz-auto').value = this.prefs.auto;
     $<HTMLInputElement>('#viz-info-on').checked = this.prefs.info;
+    document.querySelectorAll<HTMLInputElement>('#viz-scenes-list input').forEach((b) => (b.checked = !this.prefs.off.includes(b.value)));
     const out = $('#viz-output');
     out.textContent = this.external ? 'Stop second screen' : native?.visuals ? 'Show on screen' : 'Open in a window';
     out.classList.toggle('on', this.external);
@@ -214,7 +231,7 @@ export class VisualsPanel {
   private sendSettings(): void {
     if (!this.external || !this.channel) return;
     const sr = this.app.engine.ctx.sampleRate;
-    this.channel.postMessage({ type: 'settings', mode: this.prefs.mode, calm: this.prefs.calm, info: this.prefs.info, sampleRate: sr } satisfies VizMessage);
+    this.channel.postMessage({ type: 'settings', mode: this.prefs.mode, calm: this.prefs.calm, info: this.prefs.info, sampleRate: sr, off: this.prefs.off } satisfies VizMessage);
   }
 
   private nowNext(): { now: string; next: string } {
@@ -295,11 +312,13 @@ export class VisualsPanel {
     }
     if (!this.stage) {
       this.stage = new VizStage($<HTMLCanvasElement>('#viz-a'), $<HTMLCanvasElement>('#viz-b'), new AnalyserSource(this.app.engine.masterMeter));
+      this.stage.off = this.prefs.off;
       this.stage.setMode(this.prefs.mode); // the first scene cuts in, later changes crossfade
       if (!this.stage.webgl) this.toast('This computer cannot draw the 3D visuals: WebGL is turned off or not supported by the graphics driver.', true);
     }
     if (this.open && $('#visuals').clientWidth) {
       this.stage.setMode(this.prefs.mode, true);
+      this.stage.off = this.prefs.off;
       this.stage.calm = this.prefs.calm;
       this.stage.draw(beat, dt, this.lastCost);
       this.lastCost = performance.now() - now;

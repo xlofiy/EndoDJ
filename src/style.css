@@ -1748,6 +1748,16 @@ body.lowfx .sun::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#viz-scenes-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 4px 12px;
+}
+#viz-scenes-list label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
 #viz-btn.live::after {
   content: ' · on screen';
 }

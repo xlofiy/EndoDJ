@@ -59,3 +59,18 @@ export function autoChange(auto: VizAuto, prevTrack: string | null, track: strin
   if (prevTrack && track !== prevTrack) return true; // a new song is on air
   return auto === 'bars' && track === prevTrack && prevBeat >= 0 && beat > prevBeat && Math.floor(beat / AUTO_BEATS) !== Math.floor(prevBeat / AUTO_BEATS);
 }
+
+/**
+ * The scene `dir` steps (+1 / -1) from `current` in `ids`, skipping the ones in `off`. With every
+ * scene off it uses them all; an unknown `current` counts as the start of the list.
+ */
+export function nextScene(ids: readonly string[], off: readonly string[], current: string, dir: number): string {
+  const on = ids.filter((id) => !off.includes(id));
+  const set = on.length ? on : ids;
+  const i = ids.indexOf(current);
+  for (let k = 1; k <= ids.length; k++) {
+    const id = ids[(((i + dir * k) % ids.length) + ids.length) % ids.length];
+    if (set.includes(id)) return id;
+  }
+  return set[0];
+}

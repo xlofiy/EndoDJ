@@ -73,6 +73,7 @@
               <option value="bars">Change every 32 bars</option>
               <option value="off">Keep this scene</option>
             </select>
+            <button id="viz-scenes" title="Choose the scenes the auto-change and the arrows play">Scenes…</button>
             <label class="viz-opt" title="Softer motion, no flashing (photosensitivity)"><input id="viz-calm" type="checkbox" /> Calm</label>
             <label class="viz-opt" title="Show decks, Automix and the queue on the visuals"><input id="viz-info-on" type="checkbox" /> Info</label>
             <span class="viz-sep"></span>
@@ -148,6 +149,13 @@
       </nav>
       <div id="settings-body"></div>
       <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <dialog id="viz-scenes-dlg">
+      <h2>Scenes in the cycle</h2>
+      <p class="muted">The auto-change and the ◀ ▶ arrows play only the ticked scenes. The menu still offers every scene.</p>
+      <div id="viz-scenes-list"></div>
+      <form method="dialog"><button type="button" id="viz-scenes-all">Tick all</button> <button>Close</button></form>
     </dialog>
 
     <dialog id="help-dlg">

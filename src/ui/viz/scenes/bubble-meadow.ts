@@ -18,7 +18,7 @@ vec3 bmGround(vec3 p, float d) {
          + vec2(2.2 * 0.031 * cos(x.x * 0.031 - 1.0), 0.0)
          + 2.6 * (0.025 * bmNoiseD(x * 0.05) + 0.25 * 0.1015 * bmNoiseD(x * 0.1015 + vec2(1.7, 9.2)));
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-  float wind = noise(p.xz * vec2(1.5, 0.6) + vec2(uTime * (0.8 + uHigh * 2.0), 0.0)) * 0.25; // grass waves in the wind
+  float wind = noise(p.xz * vec2(1.5, 0.6) + vec2(uTime * 1.2 + uHigh * 0.4, 0.0)) * 0.25; // grass waves in the wind
   vec3 grass = mix(vec3(0.25, 0.65, 0.21), vec3(0.61, 0.88, 0.36), smoothstep(0.25, 0.75, fbm3(p.xz * 0.35) + 0.047) * 0.7 + wind);
   // daisies and buttercups up close
   vec2 cell = floor(p.xz * 2.5);

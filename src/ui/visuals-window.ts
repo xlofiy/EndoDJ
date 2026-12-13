@@ -35,6 +35,7 @@ export function startVisualsWindow(): void {
         source = new FeedSource(m.sampleRate);
         stage = new VizStage($<HTMLCanvasElement>('#vw-a'), $<HTMLCanvasElement>('#vw-b'), source);
       }
+      stage!.off = m.off ?? []; // only for compiling the next scene ahead; the main window runs the cycle
       stage!.setMode(m.mode, !fresh); // the first scene cuts in, later changes crossfade
       stage!.calm = m.calm;
       $('#vw-caption').hidden = !m.info;
