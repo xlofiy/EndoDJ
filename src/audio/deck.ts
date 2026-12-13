@@ -63,7 +63,7 @@ export class Deck {
   loopActive = false;
   private pendingLoopIn: number | null = null;
 
-  private status: DeckStatus = { type: 'status', position: 0, rate: 0, playing: false, time: 0, latency: 0 };
+  private status: DeckStatus = { type: 'status', position: 0, rate: 0, playing: false, time: 0, latency: 0, seq: 0 };
   private cueHeld = false;
   private hotcueHeld: number | null = null;
   private listeners = new Set<Listener>();
@@ -91,7 +91,10 @@ export class Deck {
       outputChannelCount: [2],
     });
     this.node.port.onmessage = (e: MessageEvent<DeckStatus | { type: 'ended' }>) => {
-      if (e.data.type === 'status') this.status = e.data;
+      // a report sent before the worklet saw our last command would undo its local effect (e.g. playAt read as stopped)
+      if (e.data.type === 'status') {
+        if (e.data.seq >= this.sent) this.status = e.data;
+      }
       else if (e.data.type === 'ended') {
         this.loopActive = false;
         this.endedListeners.forEach((l) => l());
@@ -100,7 +103,11 @@ export class Deck {
     };
   }
 
+  /** commands posted to the worklet */
+  private sent = 0;
+
   private send(cmd: DeckCommand, transfer: Transferable[] = []): void {
+    this.sent++;
     this.node.port.postMessage(cmd, transfer);
   }
 
@@ -152,7 +159,7 @@ export class Deck {
     for (let c = 0; c < Math.min(2, buffer.numberOfChannels); c++) channels.push(buffer.getChannelData(c).slice());
     this.send({ type: 'load', channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer));
     this.send({ type: 'tempo', value: this.tempoFactor });
-    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: this.ctx.currentTime, latency: 0 };
+    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: this.ctx.currentTime, latency: 0, seq: 0 };
     if (this.cuePoint > 0) this.seek(this.cuePoint);
     this.emit();
   }
@@ -183,7 +190,7 @@ export class Deck {
     this.grid = null;
     this.loop = null;
     this.loopActive = false;
-    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: 0, latency: 0 };
+    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: 0, latency: 0, seq: 0 };
     this.emit();
   }
 

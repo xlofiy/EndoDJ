@@ -14,3 +14,8 @@ export function cursorAfterMove(cursor: number, from: number, to: number): numbe
   if (from >= cursor && to < cursor) return cursor + 1; // an upcoming item moved into the played part
   return cursor;
 }
+
+/** `trackId` is the last item taken from the queue (what Automix cued on the free deck): switching Automix back on keeps it */
+export function isLastTaken(trackIds: string[], cursor: number, trackId: string | undefined): boolean {
+  return !!trackId && cursor > 0 && trackIds[cursor - 1] === trackId;
+}

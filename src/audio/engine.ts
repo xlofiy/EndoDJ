@@ -70,21 +70,25 @@ export class ChannelStrip {
     this.fxOut.connect(this.fader).connect(this.xfade).connect(master);
     this.fxOut.connect(this.pfl).connect(cue);
     this.fader.connect(this.meter);
+    for (const b of ['low', 'mid', 'high'] as const) this.set(b, this.values[b]);
     this.apply();
   }
 
-  set(param: keyof ChannelStrip['values'], value: number | boolean): void {
+  /** `at` (AudioContext time): an EQ band change scheduled on the audio clock, so a busy UI thread cannot make it late */
+  set(param: keyof ChannelStrip['values'], value: number | boolean, at?: number): void {
     (this.values as Record<string, number | boolean>)[param] = value;
-    this.apply();
+    const band = param === 'low' ? this.low : param === 'mid' ? this.mid : param === 'high' ? this.high : null;
+    if (!band) return this.apply();
+    // a later change (a knob, an abandoned blend) replaces a scheduled one
+    const t = at ?? this.ctx.currentTime;
+    band.gain.cancelScheduledValues(t);
+    band.gain.setTargetAtTime(eqKnobToDb(value as number), t, 0.01);
   }
 
   apply(): void {
     const t = this.ctx.currentTime;
     const v = this.values;
     this.trim.gain.setTargetAtTime(trimKnobToGain(v.trim), t, 0.01);
-    this.low.gain.setTargetAtTime(eqKnobToDb(v.low), t, 0.01);
-    this.mid.gain.setTargetAtTime(eqKnobToDb(v.mid), t, 0.01);
-    this.high.gain.setTargetAtTime(eqKnobToDb(v.high), t, 0.01);
     const f = filterKnob(v.filter);
     if (f.type === 'off') {
       this.filter.type = 'allpass';

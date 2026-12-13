@@ -40,6 +40,8 @@ export interface DeckStatus {
   time: number;
   /** output frames between rendering `position` and hearing it (key shifter delay) */
   latency: number;
+  /** commands handled before this report: the deck ignores reports older than its last command */
+  seq: number;
 }
 
 const REPORT_EVERY_BLOCKS = 3;
@@ -55,7 +57,10 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.port.onmessage = (e: MessageEvent<DeckCommand>) => this.command(e.data);
   }
 
+  private seq = 0;
+
   private command(m: DeckCommand): void {
+    this.seq++;
     const c = this.core;
     switch (m.type) {
       case 'load':
@@ -112,6 +117,7 @@ class DeckProcessor extends AudioWorkletProcessor {
       playing: this.core.playing,
       time: this.frameNow / sampleRate,
       latency: this.core.latency,
+      seq: this.seq,
     };
     this.port.postMessage(status);
   }

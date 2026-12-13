@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cursorAfterMove, cursorAfterRemove } from '../src/library/queue';
+import { cursorAfterMove, cursorAfterRemove, isLastTaken } from '../src/library/queue';
 
 describe('automix queue position', () => {
   it('keeps pointing at the same next item when items are removed', () => {
@@ -15,5 +15,12 @@ describe('automix queue position', () => {
     expect(cursorAfterMove(3, 4, 0)).toBe(4); // e moved to the top: e a b c | d
     expect(cursorAfterMove(3, 3, 4)).toBe(3); // d and e swapped: e is next now
     expect(cursorAfterMove(3, 0, 1)).toBe(3); // played items reordered
+  });
+
+  it('knows the free deck holds the item taken last (Automix off / on must not skip it)', () => {
+    expect(isLastTaken(['a', 'b', 'c'], 2, 'b')).toBe(true);
+    expect(isLastTaken(['a', 'b', 'c'], 2, 'a')).toBe(false); // an older track: load the next one
+    expect(isLastTaken(['a', 'b', 'c'], 0, 'a')).toBe(false); // new set / From the top
+    expect(isLastTaken(['a', 'b'], 1, undefined)).toBe(false); // empty deck
   });
 });
