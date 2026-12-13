@@ -73,6 +73,11 @@ float crBokeh(vec2 q, float scale, float seed) {
   float tw = 0.6 + 0.4 * sin(uTime * (1.0 + h * 3.0) + h * 40.0);
   return smoothstep(rad, rad * 0.75, d) * (0.6 + 0.4 * smoothstep(rad * 0.5, rad, d)) * tw;
 }
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   vec2 q = uv();
   float bt = crClock();
@@ -135,6 +140,6 @@ void main() {
   col = mix(col, vec3(0.92, 0.99, 1.0), clamp(bk * (0.35 + 0.35 * uHigh), 0.0, 0.8));
   col *= 1.0 - 0.18 * dot(q, q); // vignette
   col *= 1.0 + 0.025 * (0.5 - 0.5 * cos(6.2832 * fract(bt))); // a slow swell, half a beat wide
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(cfRoll(col), 1.0);
 }
 ` };

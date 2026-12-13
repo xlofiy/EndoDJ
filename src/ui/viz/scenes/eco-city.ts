@@ -158,6 +158,11 @@ vec3 ecShade(vec3 p, vec3 rd, vec4 h, vec3 n, bool cheap) {
   }
   return col;
 }
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   ecBlade = uTime * 1.1 + uBass * 0.12; // the scene clock already speeds up with energetic music
   vec2 q = uv();
@@ -201,6 +206,6 @@ void main() {
   col *= 1.0 + 0.025 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide
   float l = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(vec3(l), col, 1.12);
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(cfRoll(col), 1.0);
 }
 ` };

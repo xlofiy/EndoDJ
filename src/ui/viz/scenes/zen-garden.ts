@@ -118,6 +118,11 @@ vec3 zgShade(vec3 ro, vec3 rd) {
   else col = vec3(0.3, 0.5, 0.46);
   return mix(col, zgSky(rd), 1.0 - exp(-t * 0.012));
 }
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   vec2 q = uv();
   float t = uTime * 0.06;
@@ -153,6 +158,6 @@ void main() {
     float fres = 0.06 + 0.3 * pow(1.0 - max(-rd.y, 0.0), 5.0);
     col = mix(col, zgShade(p + vec3(0.0, 0.001, 0.0), reflect(rd, vec3(0.0, 1.0, 0.0))), fres);
   } else col = zgShade(ro, rd);
-  gl_FragColor = vec4(pow(col, vec3(1.05)), 1.0);
+  gl_FragColor = vec4(pow(cfRoll(col), vec3(1.05)), 1.0);
 }
 ` };

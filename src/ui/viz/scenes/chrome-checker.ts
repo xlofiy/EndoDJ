@@ -143,6 +143,11 @@ vec3 cpTrace2(vec3 ro, vec3 rd) {
 
 float cpHex(vec2 p, float r) { p = abs(p); return max(dot(p, vec2(0.866, 0.5)), p.y) - r; }
 
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   cpSetup();
   vec2 q = uv();
@@ -217,6 +222,6 @@ void main() {
   float l = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(vec3(l), col, 1.15);
   col *= 1.0 + cpSw * 0.025;
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(cfRoll(col), 1.0);
 }
 ` };

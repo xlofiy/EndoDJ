@@ -88,6 +88,11 @@ float gcPlasma(vec3 p, vec3 r1, float tx) {
   }
   return g;
 }
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   vec2 q = uv();
   float t = uTime;
@@ -166,6 +171,6 @@ void main() {
     if (mk.x > 0.0) col = mix(col, gcBladeShade(p, p / R, rd, mk.y, true), mk.x);
   }
   col *= 1.0 - 0.2 * dot(q, q);
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(cfRoll(col), 1.0);
 }
 ` };

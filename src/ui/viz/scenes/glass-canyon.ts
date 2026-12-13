@@ -61,6 +61,11 @@ vec3 gcGround(vec3 p, vec3 n) {
   }
   return col;
 }
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   vec2 q = uv();
   float bt = gcClock();
@@ -142,10 +147,10 @@ void main() {
   vec3 sx = normalize(cross(L, vec3(0.0, 1.0, 0.0)));
   float shaft = smoothstep(0.45, 0.8, noise(vec2(dot(rd, sx) * 22.0 + uTime * 0.05, 0.5)));
   col += vec3(1.0, 0.95, 0.8) * shaft * 0.16 * pow(max(dot(rd, L), 0.0), 2.0) * (tt < 1e8 ? min(fog * 1.5, 1.0) : 0.35);
-  col = clamp(col, 0.0, 1.0);
+  col = cfRoll(col);
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.2);
   col *= 1.0 - 0.22 * dot(q, q);
   col *= 1.0 + 0.03 * swell;
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(cfRoll(col), 1.0);
 }
 ` };

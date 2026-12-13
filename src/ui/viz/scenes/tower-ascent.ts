@@ -54,6 +54,11 @@ float taHoopSd(vec3 p) {
   return length(vec2(length(p.xz) - TA_HR, y)) - TA_HT;
 }
 
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   vec2 q = uv();
   float t = uTime;
@@ -169,6 +174,6 @@ void main() {
   }
 
   col *= 1.0 - 0.25 * dot(q, q);                    // vignette
-  gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(0.92)), 1.0);
+  gl_FragColor = vec4(pow(cfRoll(col), vec3(0.92)), 1.0);
 }
 ` };

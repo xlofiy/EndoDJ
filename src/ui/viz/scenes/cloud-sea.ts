@@ -86,6 +86,11 @@ vec4 csBall(float k) {
   float y = mix(11.0 + 5.0 * hash(vec2(k, 3.9)), 4.0, big);
   return vec4(x, y, z, r);
 }
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   vec2 q = uv();
   float bt = csClock();
@@ -168,10 +173,10 @@ void main() {
       }
     }
   }
-  col = clamp(col, 0.0, 1.0);
+  col = cfRoll(col);
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.2);
   col *= 1.0 - 0.2 * dot(q, q);
   col *= 1.0 + 0.03 * swell;
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(cfRoll(col), 1.0);
 }
 ` };

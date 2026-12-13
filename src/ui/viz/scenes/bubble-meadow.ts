@@ -51,6 +51,11 @@ vec3 bmEnv(vec3 r) {
   vec3 c = aeroSky(r);
   return r.y < 0.0 ? mix(vec3(0.75, 0.9, 1.0), vec3(0.3, 0.65, 0.25), smoothstep(0.0, -0.25, r.y)) : c;
 }
+vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
+  c = max(c, vec3(0.0));
+  float m = max(max(c.r, c.g), c.b);
+  return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
+}
 void main() {
   vec2 q = uv();
   bmSw = 0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0));
@@ -121,6 +126,6 @@ void main() {
   col = min(col, 0.75) + 0.25 * (1.0 - exp(-over * 4.0));
   float l = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(vec3(l), col, 1.12);
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(cfRoll(col), 1.0);
 }
 ` };
