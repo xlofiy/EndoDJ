@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="EndoDJ — free, open source DJ software" />
     <title>EndoDJ</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='30%25' r='75%25'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.35' stop-color='%2391dcff'/%3E%3Cstop offset='1' stop-color='%23067fcf'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='14' fill='url(%23g)'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2365c518'/%3E%3C/svg%3E" />
+    <link rel="icon" type="image/svg+xml" href="/orb.svg" />
   </head>
   <body>
     <!-- Frutiger Aero sky: pure CSS, painted once (see style.css "sky") -->
@@ -65,9 +65,9 @@
         <canvas id="viz-b" aria-hidden="true"></canvas>
         <div class="viz-hud">
           <div class="viz-top">
-            <button id="viz-prev" title="Previous style" aria-label="Previous style">◀</button>
+            <button id="viz-prev" title="Previous style" aria-label="Previous style"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
             <select id="viz-mode" aria-label="Visual style"></select>
-            <button id="viz-next-style" title="Next style" aria-label="Next style">▶</button>
+            <button id="viz-next-style" title="Next style" aria-label="Next style"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
             <select id="viz-auto" aria-label="Change the scene automatically" title="Auto: move on to the next scene with each new song, or every 32 bars">
               <option value="song">Change with each song</option>
               <option value="bars">Change every 32 bars</option>
@@ -81,7 +81,7 @@
             <button id="viz-output" title="Play the visuals fullscreen on the chosen monitor — EndoDJ keeps running here">Show on screen</button>
             <span class="viz-grow"></span>
             <button id="viz-big" aria-pressed="false" title="Fill this window (Esc to go back) — Automix keeps mixing">Expand</button>
-            <button id="viz-close" title="Close the visuals (V)" aria-label="Close the visuals">✕</button>
+            <button id="viz-close" title="Close the visuals (V)" aria-label="Close the visuals"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
           </div>
           <div class="viz-info">
             <div class="viz-decks"></div>

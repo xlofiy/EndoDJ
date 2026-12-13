@@ -1,24 +1,74 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- EndoDJ app icon: an aqua glass record orb with a fresh green core (own work, MIT) -->
   <defs>
-    <radialGradient id="bg" cx="35%" cy="25%" r="85%">
-      <stop offset="0" stop-color="#1b6be0"/>
-      <stop offset="0.55" stop-color="#071d4d"/>
-      <stop offset="1" stop-color="#020a1f"/>
+    <radialGradient id="body" cx="50%" cy="78%" r="78%">
+      <stop offset="0" stop-color="#b8f6ff"/>
+      <stop offset="0.3" stop-color="#3cc4f4"/>
+      <stop offset="0.68" stop-color="#0b7fd6"/>
+      <stop offset="1" stop-color="#05439a"/>
     </radialGradient>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#19c3ff"/>
-      <stop offset="1" stop-color="#ff3fb4"/>
-    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="100%" r="100%">
+      <stop offset="0" stop-color="#e8fdff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#7fe6ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx="42%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#e9ffb8"/>
+      <stop offset="0.35" stop-color="#8fdc2e"/>
+      <stop offset="0.8" stop-color="#46a514"/>
+      <stop offset="1" stop-color="#2c7a0c"/>
+    </radialGradient>
     <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.55"/>
+      <stop offset="0" stop-color="#fff" stop-opacity="0.95"/>
+      <stop offset="0.55" stop-color="#fff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="coreGloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.9"/>
       <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
+    <filter id="soft" x="-20%" y="-200%" width="140%" height="500%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <clipPath id="ball"><circle cx="512" cy="492" r="424"/></clipPath>
   </defs>
-  <rect x="32" y="32" width="960" height="960" rx="220" fill="url(#bg)"/>
-  <circle cx="512" cy="512" r="330" fill="#030b22" stroke="url(#ring)" stroke-width="64"/>
-  <circle cx="512" cy="512" r="210" fill="none" stroke="#19c3ff" stroke-opacity="0.25" stroke-width="10"/>
-  <line x1="512" y1="512" x2="512" y2="236" stroke="#fff" stroke-width="34" stroke-linecap="round" transform="rotate(38 512 512)"/>
-  <circle cx="512" cy="512" r="64" fill="#ff3fb4"/>
-  <circle cx="512" cy="512" r="22" fill="#b6ff3b"/>
-  <ellipse cx="512" cy="250" rx="360" ry="170" fill="url(#gloss)"/>
+
+  <!-- soft drop shadow on the "desk" -->
+  <ellipse cx="512" cy="948" rx="290" ry="24" fill="#022a55" opacity="0.3" filter="url(#soft)"/>
+
+  <!-- the orb, scaled to fill the frame (small taskbar sizes need every pixel) -->
+  <g transform="translate(512 482) scale(1.05) translate(-512 -492)">
+
+  <!-- glass body with a dark-blue edge so it holds up on white taskbars -->
+  <circle cx="512" cy="492" r="430" fill="#043b86"/>
+  <circle cx="512" cy="492" r="424" fill="url(#body)"/>
+
+  <g clip-path="url(#ball)">
+    <!-- light pooling at the bottom of the glass -->
+    <ellipse cx="512" cy="900" rx="380" ry="260" fill="url(#glow)"/>
+    <!-- record: a darker grooved band between the clear glass rim and the label (reads even at 16 px) -->
+    <circle cx="512" cy="492" r="350" fill="#032f72" opacity="0.42"/>
+    <g fill="none" stroke-width="10">
+      <circle cx="512" cy="492" r="318" stroke="#8fe4ff" stroke-opacity="0.3"/>
+      <circle cx="512" cy="492" r="278" stroke="#8fe4ff" stroke-opacity="0.3"/>
+      <circle cx="512" cy="492" r="238" stroke="#8fe4ff" stroke-opacity="0.3"/>
+      <circle cx="512" cy="492" r="200" stroke="#8fe4ff" stroke-opacity="0.3"/>
+    </g>
+    <circle cx="512" cy="492" r="350" fill="none" stroke="#e6fbff" stroke-opacity="0.6" stroke-width="10"/>
+    <!-- vinyl sheen: two opposite light wedges -->
+    <path d="M512 492 L926 330 L960 470 Z M512 492 L98 654 L64 514 Z" fill="#fff" opacity="0.16"/>
+  </g>
+
+  <!-- fresh green core (record label) -->
+  <circle cx="512" cy="492" r="166" fill="#1f5f08" opacity="0.55"/>
+  <circle cx="512" cy="492" r="156" fill="url(#core)"/>
+  <ellipse cx="512" cy="410" rx="112" ry="62" fill="url(#coreGloss)"/>
+  <!-- spindle -->
+  <circle cx="512" cy="492" r="40" fill="#f4fbff" stroke="#2c7a0c" stroke-width="10"/>
+
+  <!-- big Aero gloss highlight on top -->
+  <ellipse cx="512" cy="262" rx="318" ry="182" fill="url(#gloss)"/>
+
+  <!-- white rim light -->
+  <circle cx="512" cy="492" r="418" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="8"/>
+  </g>
 </svg>
