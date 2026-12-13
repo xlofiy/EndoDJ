@@ -102,7 +102,7 @@ void main() {
   vec2 q = uv();
   float t = uTime;
   // beat clock: whole beats plus the phase recovered from the pulse; free-running at 120 bpm without a grid
-  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's ×0.3 pulse only shifts it, still continuous
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
   float bt = (uBeat == 0.0 && uPulse < 0.001) ? t * 2.0 : uBeat + ph;
 
   vec3 sun = sunDir();

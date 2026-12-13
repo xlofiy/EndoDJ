@@ -61,7 +61,7 @@ const BRYCE = `
    chrome sphere, lit cumulus, sun halo and lens flare, aerial haze */
 float byTerrain(vec2 p) {
   float h = fbm(p * 0.045) * 16.0 * (0.85 + 0.3 * uBass) - 3.0 + noise(p * 0.4) * 0.6;
-  return mix(h, -2.5, smoothstep(14.0, 28.0, p.x)); // the lake on the right, where the city stands
+  return mix(h, -2.5, smoothstep(6.0, 17.0, p.x)); // the lake on the right, where the city stands
 }
 vec3 byTerrainNormal(vec2 p) {
   float e = 0.15;
@@ -143,9 +143,11 @@ vec3 byTerrainShade(vec3 pos) {
 void main() {
   vec2 q = uv();
   float t = uTime * 0.6;
-  vec3 ro = vec3(sin(t * 0.13) * 6.0 + 4.0, 13.0 + sin(t * 0.21) * 1.5 + uPulse * 0.25, t * 6.0);
-  ro.y = max(ro.y, byTerrain(ro.xz) + 4.0);
-  vec3 ta = ro + vec3(sin(t * 0.13 + 0.6) * 4.0 + 7.0, -3.0, 12.0);
+  // fly up the lake between the mountains (left) and the skyline (right, from x 38): clear of both
+  vec3 ro = vec3(24.0 + sin(t * 0.13) * 4.0, 11.0 + sin(t * 0.21) * 1.5 + uPulse * 0.25, t * 6.0);
+  vec3 fwd = normalize(vec3(sin(t * 0.13 + 0.6) * 3.0 + 1.0, -2.2, 12.0));
+  ro.y = max(ro.y, max(byTerrain(ro.xz), byTerrain(ro.xz + fwd.xz * 12.0)) + 5.0); // look ahead: never into a hill
+  vec3 ta = ro + fwd * 12.0;
   mat3 cam = lookAt(ro, ta);
   vec3 rd = cam * normalize(vec3(q, 1.5));
   vec3 col = bySky(ro, rd);
@@ -165,7 +167,7 @@ void main() {
   }
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   // the chrome sphere, hovering ahead and breathing with the beat
-  vec3 sc = ro + vec3(sin(t * 0.13 + 0.6) * 5.0 + 1.0, -1.5 + sin(uTime * 0.8) * 0.6, 22.0);
+  vec3 sc = ro + fwd * 24.0 + vec3(-5.0, 2.5 + sin(uTime * 0.8) * 0.6, 0.0); // left of centre, in view, over the water
   float sr = 2.4 + uPulse * 0.25 + uBass * 0.4;
   vec3 oc = ro - sc;
   float b = dot(oc, rd), cc = dot(oc, oc) - sr * sr, disc = b * b - cc;
@@ -227,10 +229,12 @@ const ORBS = `
 const int N = 6;
 vec4 orb(int i) {
   float fi = float(i);
-  float a = uTime * (0.25 + fi * 0.03) + fi * 1.047;
+  // one shared speed, 60 deg apart, ring never tighter than two orbs: they never pass through each other
+  float a = uTime * 0.25 + fi * 1.047;
+  float ring = 3.4 + 0.4 * sin(uTime * 0.3);
   float band = i < 2 ? uBass : (i < 4 ? uMid : uHigh);
   float r = 0.7 + band * 0.6 + (i == 0 ? uPulse * 0.2 : 0.0);
-  return vec4(cos(a) * 3.2, 1.2 + r + sin(uTime * 0.7 + fi) * 0.5, sin(a) * 3.2, r);
+  return vec4(cos(a) * ring, 1.2 + r + sin(uTime * 0.7 + fi) * 0.5, sin(a) * ring, r);
 }
 float hitOrbs(vec3 ro, vec3 rd, out vec3 n, out int id) {
   float best = 1e9;
@@ -272,7 +276,7 @@ void main() {
     } else if (tF < 1e8) {
       vec3 p = ro + rd * tF;
       float fog = exp(-tF * 0.03);
-      col += att * floorCol(p) * 0.55 * fog;
+      col += att * mix(aeroSky(normalize(vec3(rd.x, 0.02, rd.z))), floorCol(p) * 0.55, fog); // far floor fades into the horizon sky
       att *= 0.45 * fog;
       ro = p + vec3(0.0, 0.002, 0.0);
       rd = reflect(rd, vec3(0.0, 1.0, 0.0));
@@ -325,53 +329,6 @@ void main() {
 }
 `;
 
-const HILLS = `
-/* Bliss Hills: soft green rolling hills under a deep Aero sky with drifting clouds and a lens flare */
-float hill(vec2 p) {
-  float h = sin(p.x * 0.05) * 3.0 + sin(p.y * 0.04 + 1.3) * 3.5 + fbm(p * 0.03) * 6.0;
-  return h * (0.9 + 0.2 * uBass) - 2.0;
-}
-void main() {
-  vec2 q = uv();
-  vec3 ro = vec3(uTime * 2.0, 0.0, uTime * 1.5);
-  ro.y = hill(ro.xz) + 3.5 + uPulse * 0.15;
-  vec3 rd = lookAt(ro, ro + vec3(2.0, -0.2, 8.0)) * normalize(vec3(q, 1.5));
-  vec3 col = clouds(ro, rd, aeroSky(rd));
-  float d = 0.3;
-  bool hit = false;
-  for (int i = 0; i < 128; i++) {
-    vec3 p = ro + rd * d;
-    float h = p.y - hill(p.xz);
-    if (h < 0.004 * d) { hit = true; break; }
-    d += max(0.05, h * 0.35) + d * 0.004; // small steps up close, larger far away
-    if (d > 200.0) break;
-  }
-  if (!hit && rd.y < 0.0) hit = true; // a downward ray that ran out of steps is over distant ground: lost in the haze
-  if (hit) {
-    vec3 p = ro + rd * d;
-    float e = 0.2;
-    vec3 n = normalize(vec3(hill(p.xz - vec2(e, 0.0)) - hill(p.xz + vec2(e, 0.0)), 2.0 * e, hill(p.xz - vec2(0.0, e)) - hill(p.xz + vec2(0.0, e))));
-    float shimmer = noise(p.xz * 2.0 + uTime * (1.0 + uHigh * 3.0)) * 0.15; // grass in the wind
-    vec3 grass = mix(vec3(0.15, 0.55, 0.12), vec3(0.55, 0.85, 0.2), smoothstep(-2.0, 6.0, p.y) + shimmer);
-    float dif = max(dot(n, sunDir()), 0.0);
-    col = grass * (0.35 + 0.9 * dif);
-    col = mix(col, vec3(0.75, 0.9, 1.0), 1.0 - exp(-d * 0.01));
-  }
-  // lens flare toward the sun
-  vec3 sd = sunDir();
-  vec3 cs = transpose3(lookAt(ro, ro + vec3(2.0, -0.2, 8.0))) * sd;
-  if (cs.z > 0.0) {
-    vec2 sp = cs.xy / cs.z * 1.5;
-    for (int k = 1; k < 4; k++) {
-      vec2 fp = sp * (1.0 - float(k) * 0.55);
-      col += hue2rgb(uHue + float(k) * 0.15) * 0.08 * (1.0 + uPulse) * smoothstep(0.06, 0.0, length(q - fp) - 0.02 * float(k));
-    }
-  }
-  gl_FragColor = vec4(col, 1.0);
-}
-`;
-
-
 const CRYSTALS = `
 /* Crystal Garden: glossy crystals turning slowly above still water, catching the Aero sky */
 float octa(vec3 p, float s) { p = abs(p); return (p.x + p.y + p.z - s) * 0.57735; }
@@ -389,8 +346,9 @@ float map(vec3 p, out vec2 cell) {
 }
 void main() {
   vec2 q = uv();
-  vec3 ro = vec3(uTime * 1.2, 4.0, uTime * 0.8);
-  vec3 rd = lookAt(ro, ro + vec3(4.0, -1.5, 6.0)) * normalize(vec3(q, 1.5));
+  // glide above the crystals (their tops reach y ~4.7), never through them
+  vec3 ro = vec3(uTime * 1.2, 7.5 + sin(uTime * 0.2) * 0.6, uTime * 0.8);
+  vec3 rd = lookAt(ro, ro + vec3(4.0, -3.2, 6.0)) * normalize(vec3(q, 1.5));
   vec3 col = clouds(ro, rd, aeroSky(rd));
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   float d = 0.0;
@@ -426,5 +384,4 @@ void main() {
 export const BRYCE_VALLEY: Scene = { id: 'bryce', name: 'Bryce Valley', glsl: BRYCE };
 export const CHROME_ORBS: Scene = { id: 'orbs', name: 'Chrome Orbs', glsl: ORBS };
 export const AQUA_WAVES: Scene = { id: 'ocean', name: 'Aqua Waves', glsl: OCEAN };
-export const BLISS_HILLS: Scene = { id: 'hills', name: 'Bliss Hills', glsl: HILLS };
 export const CRYSTAL_GARDEN: Scene = { id: 'crystals', name: 'Crystal Garden', glsl: CRYSTALS };

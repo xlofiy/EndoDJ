@@ -1,5 +1,5 @@
 import type { Scene } from '../scene';
-import { AQUA_WAVES, BLISS_HILLS, BRYCE_VALLEY, CHROME_ORBS, CRYSTAL_GARDEN } from '../shaders';
+import { AQUA_WAVES, BRYCE_VALLEY, CHROME_ORBS, CRYSTAL_GARDEN } from '../shaders';
 import { AURORA_HILL } from './aurora-hill';
 import { BUBBLE_MEADOW } from './bubble-meadow';
 import { CHROME_CHECKER } from './chrome-checker';
@@ -11,21 +11,23 @@ import { INSIDE_COMPUTER } from './inside-computer';
 import { UNDERWATER } from './underwater';
 import { ZEN_GARDEN } from './zen-garden';
 
-/** every scene, in the order the auto-changer plays them */
+/**
+ * Every scene, in the order the auto-changer plays them. The order is the feature: neighbours differ
+ * in composition (landscape / abstract / objects / underwater / sky) and alternate light and dark.
+ */
 export const SCENES: Scene[] = [
   BRYCE_VALLEY,
-  CHROME_CHECKER,
-  BLISS_HILLS,
-  INSIDE_COMPUTER,
-  ECO_CITY,
-  FLOATING_ISLANDS,
-  AQUA_WAVES,
-  UNDERWATER,
   HARMONY_GLASS,
-  BUBBLE_MEADOW,
+  CHROME_CHECKER,
+  UNDERWATER,
+  FLOATING_ISLANDS,
+  INSIDE_COMPUTER,
+  AQUA_WAVES,
   ZEN_GARDEN,
+  AURORA_HILL,
   DOLPHIN_BAY,
   CHROME_ORBS,
-  AURORA_HILL,
+  ECO_CITY,
   CRYSTAL_GARDEN,
+  BUBBLE_MEADOW,
 ];
