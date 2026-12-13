@@ -682,10 +682,12 @@ export class UI {
       const up = () => {
         split.removeEventListener('pointermove', move);
         split.removeEventListener('pointerup', up);
+        split.removeEventListener('pointercancel', up);
         savePrefs(this.prefs);
       };
       split.addEventListener('pointermove', move);
       split.addEventListener('pointerup', up);
+      split.addEventListener('pointercancel', up);
     });
     split.ondblclick = () => {
       this.prefs.libraryHeight = 0;
@@ -974,6 +976,7 @@ export class UI {
     }
     const eng = this.app.engine;
     const devices = await eng.listOutputDevices();
+    if (this.settingsTab !== tab) return; // another tab was opened while the devices were listed
     const multiOk = eng.maxOutputChannels >= 4;
     body.innerHTML = `
       <h3>Audio output</h3>
@@ -1185,7 +1188,8 @@ export class UI {
           this.library.browse(e.code === 'ArrowUp' ? -1 : 1);
           break;
         case 'Enter':
-          if (!this.library.listVisible) break; // the song list is hidden (Loop Lab / Visualizer)
+          // the song list is hidden (Loop Lab / Visualizer), or Enter is pressing a focused button / link
+          if (!this.library.listVisible || (e.target as HTMLElement).closest('button, a, summary')) break;
           e.preventDefault();
           this.app.loadSelectedToFreeDeck();
           break;

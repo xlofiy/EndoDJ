@@ -229,11 +229,9 @@ export class LibraryView {
       else if (n > 0) this.toast(`Added ${n} tracks.`);
     };
     fileInput.onchange = async () => {
-      if (fileInput.files) {
-        const n = await lib.importFiles(Array.from(fileInput.files));
-        this.toast(`Added ${n} tracks.`);
-      }
-      fileInput.value = '';
+      const files = Array.from(fileInput.files ?? []);
+      fileInput.value = ''; // picking the same files again must fire change, even when this import fails
+      if (files.length) this.toast(`Added ${await lib.importFiles(files)} tracks.`);
     };
     const status = el('#lib-status');
     this.app.onAnalysis = (d, t) => (status.textContent = d < t ? `Analysing BPM & key ${d + 1}/${t}…` : '');
@@ -501,7 +499,11 @@ export class LibraryView {
     el('#am-save').onclick = () => void this.saveSet();
     bar.querySelector<HTMLButtonElement>('#am-top')?.addEventListener('click', () => void lib.setCursor(AUTOMIX_ID, 0));
     const load = el<HTMLSelectElement>('#am-load');
-    load.onchange = () => void this.loadSet(load.value);
+    load.onchange = () => {
+      const id = load.value;
+      load.value = ''; // an action menu: the same set must fire change again (the DOM is kept when unchanged)
+      void this.loadSet(id);
+    };
     bar.querySelectorAll<HTMLButtonElement>('[data-seed]').forEach((b) => {
       b.onclick = () => {
         this.seedDeck = parseInt(b.dataset.seed!, 10);
