@@ -6,7 +6,7 @@ import { PlayerCore } from './player-core';
 
 // Minimal typings for the AudioWorkletGlobalScope (not part of TS's DOM lib).
 declare const sampleRate: number;
-declare const currentTime: number;
+declare const currentFrame: number;
 declare class AudioWorkletProcessor {
   readonly port: MessagePort;
   constructor();
@@ -16,7 +16,8 @@ declare function registerProcessor(name: string, ctor: new () => AudioWorkletPro
 export type DeckCommand =
   | { type: 'load'; channels: Float32Array[]; sampleRate: number }
   | { type: 'unload' }
-  | { type: 'play' }
+  /** with `at`: start sample-accurately so that source frame `frame` is heard at AudioContext time `at` */
+  | { type: 'play'; at?: number; frame?: number }
   | { type: 'pause' }
   | { type: 'seek'; frame: number }
   | { type: 'tempo'; value: number }
@@ -24,7 +25,9 @@ export type DeckCommand =
   | { type: 'scratch'; active: boolean; rate: number }
   | { type: 'loop'; start: number; end: number }
   | { type: 'loopOff' }
-  | { type: 'key'; shift: number; keyLock: boolean };
+  | { type: 'key'; shift: number; keyLock: boolean }
+  /** beat grid in source frames (beat 0 = none) */
+  | { type: 'grid'; first: number; beat: number };
 
 export interface DeckStatus {
   type: 'status';
@@ -35,6 +38,8 @@ export interface DeckStatus {
   playing: boolean;
   /** AudioContext time the status refers to */
   time: number;
+  /** output frames between rendering `position` and hearing it (key shifter delay) */
+  latency: number;
 }
 
 const REPORT_EVERY_BLOCKS = 3;
@@ -42,6 +47,8 @@ const REPORT_EVERY_BLOCKS = 3;
 class DeckProcessor extends AudioWorkletProcessor {
   private core = new PlayerCore();
   private blocks = 0;
+  /** AudioContext frame right after the last rendered block: where `core.position` is */
+  private frameNow = 0;
 
   constructor() {
     super();
@@ -58,11 +65,14 @@ class DeckProcessor extends AudioWorkletProcessor {
         c.unload();
         break;
       case 'play':
-        c.playing = true;
-        c.ended = false;
+        if (m.at !== undefined && m.frame !== undefined) c.playAt(m.frame, Math.round(m.at * sampleRate));
+        else {
+          c.playing = true;
+          c.ended = false;
+        }
         break;
       case 'pause':
-        c.playing = false;
+        c.stop();
         break;
       case 'seek':
         c.seek(m.frame);
@@ -87,6 +97,9 @@ class DeckProcessor extends AudioWorkletProcessor {
         c.keyShift = m.shift;
         c.keyLock = m.keyLock;
         break;
+      case 'grid':
+        c.grid = { first: m.first, beat: m.beat };
+        break;
     }
     this.report();
   }
@@ -97,7 +110,8 @@ class DeckProcessor extends AudioWorkletProcessor {
       position: this.core.position,
       rate: this.core.rate,
       playing: this.core.playing,
-      time: currentTime,
+      time: this.frameNow / sampleRate,
+      latency: this.core.latency,
     };
     this.port.postMessage(status);
   }
@@ -105,7 +119,8 @@ class DeckProcessor extends AudioWorkletProcessor {
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0];
     if (out && out.length) {
-      this.core.process(out[0], out.length > 1 ? out[1] : null, out[0].length);
+      this.core.process(out[0], out.length > 1 ? out[1] : null, out[0].length, currentFrame);
+      this.frameNow = currentFrame + out[0].length;
     }
     if (this.core.ended) {
       this.core.ended = false;

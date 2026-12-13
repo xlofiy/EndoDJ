@@ -129,20 +129,51 @@ export function syncTempo(followerBpm: number, leaderEffectiveBpm: number): numb
   return target / followerBpm;
 }
 
+/** Follower beats per leader beat once synced: 1, or 2 / ½ when sync matches double / half time. */
+export function syncRatio(followerBpm: number, leaderEffectiveBpm: number): number {
+  if (followerBpm <= 0 || leaderEffectiveBpm <= 0) return 1;
+  return Math.round(((syncTempo(followerBpm, leaderEffectiveBpm) * followerBpm) / leaderEffectiveBpm) * 4) / 4;
+}
+
 /**
  * Seconds (in follower track time) to add to the follower's position so its beat phase
  * matches the leader's. Result is the smallest correction, in (-beat/2, beat/2].
+ * @param ratio follower beats per leader beat (`syncRatio`)
  */
 export function phaseCorrection(
   leader: Grid,
   leaderTime: number,
   follower: Grid,
   followerTime: number,
+  ratio = 1,
 ): number {
-  const diff = beatPhase(leader, leaderTime) - beatPhase(follower, followerTime);
+  const lb = beatAt(leader, leaderTime) * ratio;
+  const diff = lb - Math.floor(lb) - beatPhase(follower, followerTime);
   let d = diff - Math.round(diff); // (-0.5, 0.5]
   if (d <= -0.5) d += 1;
   return d * beatLength(follower);
+}
+
+/**
+ * Where the follower must be (its track time) when the leader is at `leaderAt`, so that the follower's
+ * `cue` lines up with the leader's `leaderCue` (a mix-in point): bars and phrases stay aligned even when
+ * the follower starts late, and the result is snapped onto the leader's beat phase.
+ * @param ratio follower beats per leader beat (`syncRatio`)
+ */
+export function followerStart(leader: Grid, leaderCue: number, leaderAt: number, follower: Grid, cue: number, ratio = 1): number {
+  const t = cue + (beatAt(leader, leaderAt) - beatAt(leader, leaderCue)) * ratio * beatLength(follower);
+  return t + phaseCorrection(leader, leaderAt, follower, t, ratio);
+}
+
+/**
+ * Grid whose first beat is the beat where the music starts (`soundSec`), so that bars and 8-bar
+ * phrases count from there: a track with 1 s of silence would otherwise count its bars from a beat
+ * inside the silence (detection only finds the beat phase). Starting within half a beat of the
+ * grid's first beat leaves it as it is.
+ */
+export function anchorGrid(grid: Grid, soundSec: number): Grid {
+  const k = Math.round(beatAt(grid, soundSec));
+  return k > 0 ? { bpm: grid.bpm, firstBeat: timeOfBeat(grid, k) } : grid;
 }
 
 // ------------------------------------------------------------------ beat-grid editing

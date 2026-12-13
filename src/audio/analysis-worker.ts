@@ -2,7 +2,8 @@
 /** Web Worker: BPM/beat-grid detection and waveform computation off the UI thread. */
 import { detectBeatGrid, mixToMono } from './bpm';
 import { detectKey, keyName } from './key';
-import { computeWaveform } from './waveform';
+import { computeWaveform, firstSound } from './waveform';
+import { anchorGrid } from './mixmath';
 import { loudnessDb } from './loudness';
 
 export interface AnalysisRequest {
@@ -44,6 +45,8 @@ self.onmessage = (e: MessageEvent<AnalysisRequest>) => {
 function analyse(id: number, channels: Float32Array[], sampleRate: number, skipBpm: boolean, skipKey: boolean): void {
   const waveform = computeWaveform(channels, sampleRate);
   const grid = skipBpm ? { bpm: 0, firstBeat: 0, confidence: 0 } : detectBeatGrid(channels, sampleRate);
+  // count bars / phrases from where the music starts (Automix cues there, sections and mix points use them)
+  if (grid.bpm > 0) grid.firstBeat = anchorGrid(grid, firstSound(waveform)).firstBeat;
   const k = skipKey ? null : detectKey(mixToMono(channels), sampleRate).key;
   const res: AnalysisResponse = { id, ...grid, key: k ? keyName(k) : null, loudness: loudnessDb(channels, sampleRate), waveform };
   (self as unknown as Worker).postMessage(res, [waveform.peaks.buffer, waveform.lows.buffer]);

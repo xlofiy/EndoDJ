@@ -4,7 +4,7 @@
  */
 import type { DeckCommand, DeckStatus } from './deck-processor';
 import type { WaveformData } from './waveform';
-import { beatAt, clamp, phaseCorrection, quantize, syncTempo, timeOfBeat, type Grid } from './mixmath';
+import { beatAt, clamp, phaseCorrection, quantize, syncRatio, syncTempo, timeOfBeat, type Grid } from './mixmath';
 import { keySyncShift, transpose, type MusicalKey } from './key';
 
 export const HOTCUE_COUNT = 8;
@@ -63,7 +63,7 @@ export class Deck {
   loopActive = false;
   private pendingLoopIn: number | null = null;
 
-  private status: DeckStatus = { type: 'status', position: 0, rate: 0, playing: false, time: 0 };
+  private status: DeckStatus = { type: 'status', position: 0, rate: 0, playing: false, time: 0, latency: 0 };
   private cueHeld = false;
   private hotcueHeld: number | null = null;
   private listeners = new Set<Listener>();
@@ -152,13 +152,17 @@ export class Deck {
     for (let c = 0; c < Math.min(2, buffer.numberOfChannels); c++) channels.push(buffer.getChannelData(c).slice());
     this.send({ type: 'load', channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer));
     this.send({ type: 'tempo', value: this.tempoFactor });
-    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: this.ctx.currentTime };
+    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: this.ctx.currentTime, latency: 0 };
     if (this.cuePoint > 0) this.seek(this.cuePoint);
     this.emit();
   }
 
   setAnalysis(grid: Grid | null, waveform: WaveformData | null): void {
-    if (grid && grid.bpm > 0) this.grid = grid;
+    if (grid && grid.bpm > 0 && this.audio) {
+      this.grid = grid;
+      const sr = this.audio.sampleRate;
+      this.send({ type: 'grid', first: grid.firstBeat * sr, beat: (60 / grid.bpm) * sr });
+    }
     if (waveform) this.waveform = waveform;
     this.emit();
   }
@@ -179,7 +183,7 @@ export class Deck {
     this.grid = null;
     this.loop = null;
     this.loopActive = false;
-    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: 0 };
+    this.status = { type: 'status', position: 0, rate: 0, playing: false, time: 0, latency: 0 };
     this.emit();
   }
 
@@ -292,6 +296,27 @@ export class Deck {
     this.send({ type: 'play' });
     this.status = { ...this.status, playing: true };
     this.emit();
+  }
+
+  /**
+   * Start sample-accurately: track time `pos` is heard at AudioContext time `at` (the worklet
+   * starts early by its key-shifter delay; if `at` has passed, it catches up).
+   */
+  playAt(at: number, pos: number): void {
+    if (!this.audio) return;
+    pos = clamp(pos, 0, this.duration);
+    this.send({ type: 'play', at, frame: pos * this.audio.sampleRate });
+    // rate stays 0 until the worklet reports, so `time` holds at `pos` until the start
+    this.status = { ...this.status, position: pos * this.audio.sampleRate, rate: 0, playing: true, time: this.ctx.currentTime };
+    this.emit();
+  }
+
+  /** The track time heard at AudioContext time `ctxTime` (now or later), at the current speed, after the key shifter's delay. */
+  audibleTimeAt(ctxTime: number): number {
+    if (!this.audio) return 0;
+    const st = this.status;
+    const frames = st.position + st.rate * ((ctxTime - st.time) * this.ctx.sampleRate - st.latency);
+    return clamp(frames / this.audio.sampleRate, 0, this.duration);
   }
 
   pause(): void {
@@ -634,7 +659,11 @@ export class Deck {
 
   alignPhase(leader: Deck): void {
     if (!this.grid || !leader.grid) return;
-    const corr = phaseCorrection(leader.grid, leader.time, this.grid, this.time);
+    // compare what is heard (each deck's key shifter delays it differently); seek the render position
+    const now = this.ctx.currentTime;
+    const ratio = syncRatio(this.grid.bpm, leader.effectiveBpm);
+    const lag = this.playing ? this.time - this.audibleTimeAt(now) : 0;
+    const corr = phaseCorrection(leader.grid, leader.audibleTimeAt(now), this.grid, this.time - lag, ratio);
     if (Math.abs(corr) > 0.002) this.seek(this.time + corr);
   }
 

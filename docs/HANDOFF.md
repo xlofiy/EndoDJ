@@ -108,6 +108,21 @@ FX → history → automix crossfade), with no console errors:
   focus, ⟳) — desktop via `endodj:rescan`, browser via stored directory handles. FLX2 crossfader inverted by default
   (user report on real hardware) with a one-time migration of saved mappings and a Controller-settings toggle.
   Aero genre (1 CC0 + 5 synthesised loops, 4 one-shots). Automix bar no longer rebuilt when unchanged.
+- **Automix Mixing energy** (setting `energy`, default `'calm'`; old saved settings load as Calm): **Calm** is the
+  plan above, unchanged (`planMixOut`, pinned by tests). **Aggressive** (`planAggressive` in `src/app/mixplan.ts`,
+  tested) needs both beat grids: blend = half of Calm's as 4/8/16 bars; the blend *ends* where the outgoing track's
+  next drop ends (≥ 8 bars after it came in; no drop: 4 phrases later; never later than Calm); the incoming deck is
+  cued one blend before its first drop (after its intro; else its first beat), half/double-time aware, so its drop
+  lands on `swapAt` (= blend end), where a timer swaps the bass and slams the crossfader; quicker 'layer' curve
+  (in/out over the first/last eighth). Seeked past the plan by over a beat: plans again from there (same rules). Tracks too short for the blend: Calm plan. Sound untested by ear.
+- **Automix alignment** (beta-tested on the real engine in headless Chromium with 6 synthetic tracks, harness kept
+  outside the repo): kick offset between decks was 3–103 ms, now < 1 ms in both modes. Fixes: the incoming deck starts
+  sample-accurately on the audio clock (`Deck.playAt` / `PlayerCore.playAt`); the key shifter's grains are locked to the
+  beat grid so every beat gets the same delay, which `audibleTimeAt` / `alignPhase` account for; a late start lands
+  `cue + lateness` in (`followerStart`, `syncRatio`, half/double time); fresh analyses count bars from the first sound
+  (`anchorGrid`, `firstSound`). Known limit: grids analysed before this keep their old bar numbering, so tracks with a
+  silent lead-in can still plan the mix-out a few beats off until re-analysed (a one-time re-anchor in `app.ts` would fix
+  it, but `bpmConfidence === 1` doesn't reliably mark a hand-set grid). Half/double time is unit-tested only.
 - **Session 9**: the Automix queue keeps its items; `PlaylistRecord.cursor` marks the next one (`src/library/queue.ts`,
   tested, keeps the cursor on the same item through edits); played rows dimmed, deck rows marked, ⇥ play next,
   From the top, top-bar status chip. Loading onto a playing deck replaces its track (swap after decoding); ⏏ eject.

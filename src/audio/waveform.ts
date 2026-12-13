@@ -44,3 +44,12 @@ export function computeWaveform(
   }
   return { binsPerSec: sampleRate / binSize, peaks, lows };
 }
+
+/** Track time (s) where the sound starts: the first bin at 3 % (-30 dB) of the loudest peak; 0 for silence. */
+export function firstSound(wf: WaveformData): number {
+  let max = 0;
+  for (let i = 0; i < wf.peaks.length; i++) if (wf.peaks[i] > max) max = wf.peaks[i];
+  if (!(max > 0)) return 0;
+  for (let i = 0; i < wf.peaks.length; i++) if (wf.peaks[i] >= 0.03 * max) return i / wf.binsPerSec;
+  return 0;
+}

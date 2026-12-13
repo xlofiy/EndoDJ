@@ -469,7 +469,10 @@ export const GUIDES: Guide[] = [
         and the set alternates between the two. <b>Save set</b> keeps it.</li>
       <li><b>Mix settings</b> (Automix queue): <b>Layer songs</b> plays both songs together for 8, 16 or 32 bars,
         bass swapped halfway; <b>Crossfade</b> is a plain fade. Automix mixes out where a track's outro starts, or on the
-        last 8-bar phrase, so songs change on the beat structure. <b>Match keys</b> shifts the incoming track when the
+        last 8-bar phrase, so songs change on the beat structure. <b>Mixing</b>: <b>Calm</b> (the default) is exactly that;
+        <b>Aggressive</b> mixes club style: each track leaves after its drop (or after 4 phrases), with a blend half as
+        long, and the next track starts just before its own drop, so its drop and the bass swap hit on the same downbeat.
+        <b>Match keys</b> shifts the incoming track when the
         keys clash; <b>Loop layer on every mix</b> adds a genre drum loop as a third channel. The gold <b>MIX →</b> zone
         on the waveforms shows exactly where the next song comes in, and the bar shows a countdown.</li>
       <li><b>Layers</b>: a Loop Lab loop in the queue takes no deck. It comes in with the transition and keeps playing

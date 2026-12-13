@@ -7,6 +7,9 @@ import { PitchShifter, pitchRatio } from './pitch-shift';
  * Positions are in *source* frames (frames of the loaded track, at its own sample rate).
  */
 
+/** a scheduled start runs at full speed at once (a speed ramp would bend its first beat) and fades in over this many frames against a click */
+const START_FADE = 64;
+
 export interface LoopRegion {
   start: number; // source frames
   end: number; // source frames, > start
@@ -34,6 +37,15 @@ export class PlayerCore {
   keyLock = false;
   private shifter: PitchShifter | null = null;
 
+  /** beat grid in source frames (`beat` 0 = none): the key shifter locks its grains to it */
+  grid = { first: 0, beat: 0 };
+  /** scheduled start: output frame (AudioContext frame) until which a playing deck stays silent at `position` */
+  private holdUntil: number | null = null;
+  /** the position jumped (seek, loop wrap): the key shifter may re-lock to the beat at once */
+  private jumped = false;
+  private fadeIn = 0;
+  private beats = new Float64Array(128);
+
   /** the rate actually applied this frame (smoothed). */
   private currentRate = 0;
   /** reaching end-of-track sets this so the main thread can react */
@@ -52,6 +64,8 @@ export class PlayerCore {
     this.ended = false;
     this.scratching = false;
     this.bend = 0;
+    this.grid = { first: 0, beat: 0 };
+    this.holdUntil = null;
   }
 
   unload(): void {
@@ -60,7 +74,43 @@ export class PlayerCore {
 
   seek(frame: number): void {
     this.position = Math.max(0, Math.min(frame, Math.max(0, this.length - 1)));
+    this.jumped = true;
     this.ended = false;
+  }
+
+  private playRate(): number {
+    return (this.tempo + this.bend) * this.srcRatio;
+  }
+
+  /** output frames per beat at the steady tempo (a jog bend / nudge is temporary) */
+  private beatOut(): number {
+    const r = Math.abs(this.tempo * this.srcRatio);
+    return this.grid.beat > 0 && r > 0 ? this.grid.beat / r : 0;
+  }
+
+  /** delay (output frames) between rendering a source frame and hearing it: the key shifter's */
+  get latency(): number {
+    return this.shifter ? this.shifter.delayFor(pitchRatio(this.keyShift, this.tempo, this.keyLock), this.beatOut()) : 0;
+  }
+
+  private pitch(): number {
+    return pitchRatio(this.keyShift, this.tempo + this.bend, this.keyLock);
+  }
+
+  /**
+   * Start playing so that source frame `frame` is heard at output frame `at` (sample-accurate):
+   * rendering starts early by the key shifter's delay. Started late, it catches up by advancing the position.
+   */
+  playAt(frame: number, at: number): void {
+    this.seek(frame);
+    this.playing = true;
+    this.ended = false;
+    this.holdUntil = at - this.latency;
+  }
+
+  stop(): void {
+    this.playing = false;
+    this.holdUntil = null;
   }
 
   /** Target rate in source frames per output frame. */
@@ -90,13 +140,34 @@ export class PlayerCore {
    * @param smoothing 0..1 per-frame approach factor toward the target rate
    *   (lower = more "platter inertia"). Normal play uses fast smoothing; scratching slower.
    */
-  process(outL: Float32Array, outR: Float32Array | null, frames: number): void {
+  process(outL: Float32Array, outR: Float32Array | null, frames: number, now = 0): void {
     const hasAudio = this.length > 0;
     const left = this.channels[0];
     const right = this.channels.length > 1 ? this.channels[1] : this.channels[0];
-    const target = this.targetRate();
+    let target = this.targetRate();
+    const silent = this.currentRate === 0; // nothing was playing at block start
     const smoothing = this.scratching ? 0.02 : 0.01;
+    if (this.beats.length < frames) this.beats = new Float64Array(frames);
+    const beats = this.beats;
+    const g = this.grid;
     for (let f = 0; f < frames; f++) {
+      beats[f] = g.beat > 0 ? (this.position - g.first) / g.beat : 0;
+      if (this.holdUntil !== null) {
+        if (!this.playing) this.holdUntil = null;
+        else if (now + f < this.holdUntil) {
+          outL[f] = 0;
+          if (outR) outR[f] = 0;
+          continue;
+        } else {
+          // started (late by now + f - holdUntil frames: catch up)
+          this.position = Math.min(this.length, this.position + (now + f - this.holdUntil) * this.playRate());
+          this.holdUntil = null;
+          target = this.targetRate();
+          this.currentRate = target;
+          this.fadeIn = START_FADE;
+          beats[f] = g.beat > 0 ? (this.position - g.first) / g.beat : 0;
+        }
+      }
       this.currentRate += (target - this.currentRate) * smoothing;
       if (Math.abs(this.currentRate - target) < 1e-6) this.currentRate = target;
       if (!hasAudio || this.currentRate === 0) {
@@ -106,8 +177,9 @@ export class PlayerCore {
       }
       const pos = this.position;
       if (pos >= 0 && pos < this.length) {
-        outL[f] = this.read(left, pos);
-        if (outR) outR[f] = this.read(right, pos);
+        const fade = this.fadeIn > 0 ? 1 - this.fadeIn-- / START_FADE : 1;
+        outL[f] = this.read(left, pos) * fade;
+        if (outR) outR[f] = this.read(right, pos) * fade;
       } else {
         outL[f] = 0;
         if (outR) outR[f] = 0;
@@ -116,8 +188,13 @@ export class PlayerCore {
       const loop = this.loop;
       if (loop && loop.end > loop.start) {
         const len = loop.end - loop.start;
-        if (this.currentRate > 0 && pos < loop.end && next >= loop.end) next -= len;
-        else if (this.currentRate < 0 && pos >= loop.start && next < loop.start) next += len;
+        if (this.currentRate > 0 && pos < loop.end && next >= loop.end) {
+          next -= len;
+          this.jumped = true;
+        } else if (this.currentRate < 0 && pos >= loop.start && next < loop.start) {
+          next += len;
+          this.jumped = true;
+        }
       }
       if (next < 0) next = 0;
       if (next >= this.length) {
@@ -131,8 +208,12 @@ export class PlayerCore {
     }
     if (this.shifter && hasAudio) {
       // scratching always sounds like vinyl: no key processing while the platter is held
-      const ratio = this.scratching ? 1 : pitchRatio(this.keyShift, this.tempo + this.bend, this.keyLock);
-      this.shifter.process(outL, outR, frames, ratio);
+      const ratio = this.scratching ? 1 : this.pitch();
+      const beatOut = this.beatOut();
+      const steady = this.scratching ? 1 : pitchRatio(this.keyShift, this.tempo, this.keyLock);
+      // the shifter re-locks at once when nothing was playing or the position jumped (seek, loop wrap in this block)
+      this.shifter.process(outL, outR, frames, ratio, beatOut > 0 ? beats : null, beatOut, steady, silent ? 2 : this.jumped ? 1 : 0);
+      this.jumped = false;
     }
   }
 

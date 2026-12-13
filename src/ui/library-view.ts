@@ -435,6 +435,8 @@ export class LibraryView {
             ? `<label>Blend <select id="am-bars">${[8, 16, 32].map((b) => `<option value="${b}" ${am.settings.blendBars === b ? 'selected' : ''}>${b} bars</option>`).join('')}</select></label>`
             : `<label>Crossfade <input id="am-fade" type="number" min="2" max="60" step="1" value="${am.settings.fadeSeconds}" /> s</label>`
         }
+        <label title="Calm: long blends where each track's outro starts, bass swapped halfway. Aggressive: club style, each track leaves after its drop with a blend half as long (4-16 bars), and the next track comes in just before its own drop so the drop and the bass swap hit on the same downbeat">Mixing
+          <select id="am-energy"><option value="calm" ${am.settings.energy === 'calm' ? 'selected' : ''}>Calm</option><option value="aggressive" ${am.settings.energy === 'aggressive' ? 'selected' : ''}>Aggressive</option></select></label>
         <label title="Shift the incoming track's key when it clashes with the playing one (key lock keeps the tempo)"><input id="am-harm" type="checkbox" ${am.settings.harmonic ? 'checked' : ''} /> Match keys</label>
         <label title="Play a drum loop of the genre over every mix: a third channel on top of the two songs"><input id="am-loopmix" type="checkbox" ${am.settings.loopEveryMix ? 'checked' : ''} /> Loop layer on every mix</label>
       </details>
@@ -493,6 +495,7 @@ export class LibraryView {
     bar.querySelector<HTMLInputElement>('#am-fade')?.addEventListener('change', (e) => {
       am.setSettings({ fadeSeconds: Math.max(2, Math.min(60, parseFloat((e.target as HTMLInputElement).value) || 12)) });
     });
+    el<HTMLSelectElement>('#am-energy').onchange = (e) => am.setSettings({ energy: (e.target as HTMLSelectElement).value as 'calm' | 'aggressive' });
     el<HTMLInputElement>('#am-harm').onchange = (e) => am.setSettings({ harmonic: (e.target as HTMLInputElement).checked });
     el<HTMLInputElement>('#am-loopmix').onchange = (e) => am.setSettings({ loopEveryMix: (e.target as HTMLInputElement).checked });
     this.updateNext();

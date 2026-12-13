@@ -11,8 +11,13 @@ import {
   nudgeGrid,
   downbeatAt,
   tapBpm,
+  syncRatio,
+  followerStart,
+  anchorGrid,
+  beatAt,
 } from '../src/audio/mixmath';
 import { PlayerCore } from '../src/audio/player-core';
+import { firstSound } from '../src/audio/waveform';
 
 describe('crossfader', () => {
   it('smooth curve is constant power and hits the ends', () => {
@@ -167,6 +172,43 @@ describe('PlayerCore key shift', () => {
   });
 });
 
+describe('PlayerCore beat-locked key lock', () => {
+  const SR = 48000;
+  const tone = new Float32Array(SR * 7).map((_, i) => 0.5 * Math.sin((2 * Math.PI * 220 * i) / SR));
+  /** largest sample-to-sample step of the output (a 220 Hz tone at 0.5 steps at most ~0.0144) */
+  const maxStep = (change: (p: PlayerCore, block: number) => void) => {
+    const p = new PlayerCore();
+    p.load([tone], SR, SR);
+    p.grid = { first: 0, beat: 24000 };
+    p.keyLock = true;
+    p.tempo = 0.97;
+    p.playing = true;
+    let max = 0;
+    let prev = 0;
+    const out = new Float32Array(128);
+    for (let b = 0; b < (SR * 6) / 128; b++) {
+      change(p, b);
+      p.process(out, null, 128, b * 128);
+      for (let k = 0; k < 128; k++) {
+        if (b > 20) max = Math.max(max, Math.abs(out[k] - prev));
+        prev = out[k];
+      }
+    }
+    return max;
+  };
+
+  it('a pitch-fader ride never clicks (the grain glides to its new size)', () => {
+    expect(maxStep((p, b) => (p.tempo = 0.97 + Math.min(0.06, b * 0.00003)))).toBeLessThan(0.02);
+  });
+
+  it('nudges never click', () => {
+    expect(maxStep((p, b) => {
+      p.tempo = 1.005;
+      p.bend = b % 200 < 30 ? 0.02 : 0;
+    })).toBeLessThan(0.02);
+  });
+});
+
 describe('beat-grid editing', () => {
   it('nudges the grid and keeps the first downbeat inside the first bar', () => {
     expect(nudgeGrid({ bpm: 120, firstBeat: 0.1 }, 0.01).firstBeat).toBeCloseTo(0.11);
@@ -183,5 +225,136 @@ describe('beat-grid editing', () => {
     expect(tapBpm([0, 0.5, 1])).toBe(0);
     expect(tapBpm([0, 0.5, 1, 1.5, 2])).toBe(120);
     expect(tapBpm([0, 0.469, 0.938, 1.406, 5, 5.469])).toBeCloseTo(128, 0); // the 3.6 s pause is skipped
+  });
+});
+
+describe('mix-in alignment', () => {
+  const lead = { bpm: 128, firstBeat: 0.05 };
+  const inc = { bpm: 124, firstBeat: 1.0 };
+
+  it('syncRatio: incoming beats per leader beat', () => {
+    expect(syncRatio(124, 128)).toBe(1);
+    expect(syncRatio(87, 174)).toBe(0.5); // 87 plays at 87 under a 174 leader: one beat per two
+    expect(syncRatio(174, 87)).toBe(2);
+    expect(syncRatio(70, 172)).toBe(0.5); // sped up to 86, half time
+    expect(syncRatio(172, 70)).toBe(2);
+  });
+
+  it('phaseCorrection lines up half / double time', () => {
+    // follower plays 2 beats per leader beat: leader at beat 10.5 → follower must sit on a beat
+    const f = { bpm: 256, firstBeat: 0 };
+    const lt = 0.05 + 10.5 * (60 / 128);
+    const c = phaseCorrection(lead, lt, f, 0.1 * (60 / 256), 2);
+    expect(c).toBeCloseTo(-0.1 * (60 / 256), 6);
+  });
+
+  it('on time: the cue meets the mix point', () => {
+    const start = 0.05 + 64 * (60 / 128);
+    expect(followerStart(lead, start, start, inc, 1.0)).toBeCloseTo(1.0, 9);
+  });
+
+  for (const ratio of [1, 2, 0.5]) {
+    it(`late by 2.25 leader beats: the incoming starts 2.25 × ${ratio} of its beats in, on the leader's phase`, () => {
+      const f = { bpm: 124, firstBeat: 1.0 };
+      const start = 0.05 + 64 * (60 / 128);
+      const at = start + 2.25 * (60 / 128);
+      const cue = 1.0 + 32 * (60 / 124); // Aggressive cueIn: a beat of its own grid
+      const t = followerStart(lead, start, at, f, cue, ratio);
+      expect(beatAt(f, t) - beatAt(f, cue)).toBeCloseTo(2.25 * ratio, 6);
+    });
+  }
+
+  it('snaps an off-grid cue onto the beat', () => {
+    const start = 0.05 + 64 * (60 / 128);
+    const t = followerStart(lead, start, start, inc, 1.013);
+    expect(t).toBeCloseTo(1.0, 6);
+  });
+
+  it('anchorGrid counts bars from where the sound starts', () => {
+    const g = { bpm: 124, firstBeat: 0.032 }; // detected phase only: 1 s of silence is 2 beats + 32 ms
+    expect(anchorGrid(g, 1.0).firstBeat).toBeCloseTo(0.032 + 2 * (60 / 124), 9);
+    expect(anchorGrid(g, 0.01)).toEqual(g); // music from the start: unchanged
+  });
+
+  it('firstSound finds the first bin above -30 dB of the peak', () => {
+    const peaks = new Float32Array(300);
+    peaks[150] = 0.01; // below 3 % of the peak: noise
+    peaks[200] = 0.5;
+    peaks[250] = 1;
+    expect(firstSound({ binsPerSec: 100, peaks, lows: new Float32Array(300) })).toBeCloseTo(2.0);
+    expect(firstSound({ binsPerSec: 100, peaks: new Float32Array(10), lows: new Float32Array(10) })).toBe(0);
+  });
+});
+
+describe('PlayerCore scheduled start', () => {
+  const SR = 48000;
+  /** source with an impulse every 24000 frames (a 120 BPM beat at 48 kHz) */
+  const clicks = () => {
+    const x = new Float32Array(SR * 6);
+    for (let i = 0; i < x.length; i += 24000) x[i] = 1;
+    return x;
+  };
+  /** renders from output frame `from`; output frames where impulses are heard */
+  const heard = (p: PlayerCore, from: number, frames = SR * 2) => {
+    const at: number[] = [];
+    for (let i = 0; i < frames; i += 128) {
+      const out = new Float32Array(128);
+      p.process(out, null, 128, from + i);
+      for (let k = 0; k < 128; k++) if (Math.abs(out[k]) > 0.3) at.push(from + i + k);
+    }
+    return at;
+  };
+  // the first sample is faded in (64 frames against a click), so the next beat is checked: it lands one beat later
+  const firstClick = (p: PlayerCore, from: number, tempo = 1) => (heard(p, from)[0] ?? NaN) - 24000 / tempo;
+
+  it('a beat cued at a source frame is heard exactly at the scheduled frame', () => {
+    const p = new PlayerCore();
+    p.load([clicks()], SR, SR);
+    p.playAt(24000, 10000);
+    expect(p.playing).toBe(true); // reports playing while it waits
+    expect(Math.abs(firstClick(p, 0) - 10000)).toBeLessThanOrEqual(1);
+  });
+
+  it('includes the key shifter delay (beat-locked) when the key is shifted', () => {
+    const p = new PlayerCore();
+    p.load([clicks()], SR, SR);
+    p.grid = { first: 0, beat: 24000 };
+    p.keyShift = -2;
+    p.tempo = 1.03;
+    p.keyLock = true;
+    expect(p.latency).toBeGreaterThan(100);
+    p.playAt(48000, 20000);
+    expect(Math.abs(firstClick(p, 0, 1.03) - 20000)).toBeLessThanOrEqual(2);
+  });
+
+  it('started late, it catches up instead of shifting the beat', () => {
+    const p = new PlayerCore();
+    p.load([clicks()], SR, SR);
+    p.playAt(24000, 1000); // already past when rendering starts at frame 5000
+    // source frame 48000 is heard where it would have been: 1000 + 24000
+    expect(Math.abs(heard(p, 5000)[0] - 25000)).toBeLessThanOrEqual(1);
+  });
+
+  it('after a seek the key shifter is back on the beat at once', () => {
+    const p = new PlayerCore();
+    p.load([clicks()], SR, SR);
+    p.grid = { first: 0, beat: 24000 };
+    p.keyShift = -2;
+    p.tempo = 1.03;
+    p.keyLock = true;
+    p.playAt(0, 0);
+    heard(p, 0, SR); // play a second
+    p.seek(3 * 24000 + 7000); // 0.29 beats before beat 4, at the start of the next block (frame SR)
+    const lat = p.latency;
+    const at = heard(p, SR, SR)[0];
+    expect(Math.abs(at - (SR + 17000 / 1.03 + lat))).toBeLessThanOrEqual(2);
+  });
+
+  it('pause cancels a pending start', () => {
+    const p = new PlayerCore();
+    p.load([clicks()], SR, SR);
+    p.playAt(24000, 10000);
+    p.stop();
+    expect(heard(p, 0)).toEqual([]);
   });
 });
