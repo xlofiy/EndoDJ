@@ -8,7 +8,8 @@ import { bpmFromName, withNameHint, GENRES, LOOPS, loopLengthSeconds, renderLoop
 
 const SR = 44100;
 
-describe('Loop Lab catalogue', () => {
+// rendering every loop is real DSP work: slow CI runners (Windows) need more than the 5 s default
+describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
   it('has unique ids and loops in every genre', () => {
     expect(new Set(LOOPS.map((l) => l.id)).size).toBe(LOOPS.length);
     for (const g of GENRES) expect(LOOPS.some((l) => l.genre === g)).toBe(true);
@@ -20,11 +21,13 @@ describe('Loop Lab catalogue', () => {
       expect(L.length).toBe(Math.round(loopLengthSeconds(def) * SR));
       let peak = 0;
       let energy = 0;
+      let finite = true;
       for (let i = 0; i < L.length; i++) {
-        expect(Number.isFinite(L[i]) && Number.isFinite(R[i])).toBe(true);
+        finite &&= Number.isFinite(L[i]) && Number.isFinite(R[i]); // one expect per sample made this slow on CI
         peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
         energy += L[i] * L[i];
       }
+      expect(finite).toBe(true);
       expect(peak).toBeLessThanOrEqual(0.8901);
       expect(peak).toBeGreaterThan(0.5); // normalised, not silent
       expect(energy / L.length).toBeGreaterThan(1e-5);
