@@ -21,6 +21,11 @@ float reefFloor(vec2 p) {
   float b = reefCoral(p, c);
   return b > 0.0 ? max(h, h + b + (noise(p * 3.0) - 0.5) * 0.25 * b) : h;
 }
+/* the floor without the coral's small bumps: cheap enough for the march (shading still uses the bumps) */
+float reefFloorMarch(vec2 p) {
+  vec2 c;
+  return 0.35 * sin(p.x * 0.3 + sin(p.y * 0.2) * 1.5) + noise(p * 0.25) * 1.2 - 0.6 + reefCoral(p, c);
+}
 /* caustics: bright where two drifting noise fields cross */
 float reefCaustic(vec2 p) {
   float t = uTime * 0.6;
@@ -60,13 +65,13 @@ void main() {
   // --- floor (heightfield march) ---
   // the floor never rises above y 2.6: start the march there, and skip it for rays that climb above it
   float tF = 1e9, d = rd.y < 0.0 ? max(0.2, (ro.y - 2.6) / -rd.y) : (ro.y > 2.6 ? 99.0 : 0.2), dp = d, hp = 1.0;
-  for (int i = 0; i < 28; i++) {
+  for (int i = 0; i < 16; i++) {
     if (d > 45.0) break;
     vec3 p = ro + rd * d;
-    float h = p.y - reefFloor(p.xz);
+    float h = p.y - reefFloorMarch(p.xz);
     if (h < 0.005 * d) { tF = dp + (d - dp) * hp / max(hp - h, 1e-4); break; } // interpolate: no contour bands
     dp = d; hp = h;
-    d += max(0.08 + d * 0.01, h * 0.75); // coarser far away, where the haze hides it
+    d += max(0.1 + d * 0.015, h * 0.8); // coarser far away, where the haze hides it
   }
   if (tF > 1e8 && d < 45.0) tF = d; // ran out of steps grazing a dune: call it ground
 
@@ -76,10 +81,10 @@ void main() {
   vec3 bm = 1.0 / (rd + vec3(1e-5)), bo0 = ro - vec3(0.0, 4.25, ro.z + 12.5), bk = abs(bm) * vec3(14.0, 2.3, 4.2);
   vec3 bt1 = -bm * bo0 - bk, bt2 = -bm * bo0 + bk;
   bool fishBox = max(max(bt1.x, bt1.y), bt1.z) < min(min(bt2.x, bt2.y), bt2.z);
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 6; i++) {
     if (!fishBox) break;
     float fi = float(i);
-    float school = i < 7 ? 0.0 : 1.0;
+    float school = i < 4 ? 0.0 : 1.0;
     float dir = school < 0.5 ? 1.0 : -1.0;
     float k = hash(vec2(fi, 2.0));
     vec3 c = vec3(0.0);
@@ -102,7 +107,7 @@ void main() {
   // --- bubbles: rising columns, plus a burst on every beat ---
   float tB = 1e9; vec3 cB = vec3(0.0); float rB = 1.0;
   float zc = floor(ro.z / 7.0);
-  for (int c = 0; c < 4; c++) {
+  for (int c = 0; c < 3; c++) {
     vec2 cell = vec2(zc + float(c) + 1.0, 1.0);
     vec3 base = vec3((hash(cell) - 0.5) * 9.0, 0.0, cell.x * 7.0 + hash(cell + 2.0) * 3.0);
     vec2 oc = ro.xz - base.xz;
@@ -121,7 +126,7 @@ void main() {
   }
   vec2 bseed = vec2(uBeat, 9.0);
   vec3 bo = vec3(ro.x + (hash(bseed) - 0.5) * 5.0, 0.6, ro.z + 6.0 + hash(bseed + 1.0) * 4.0);
-  for (int j = 0; j < 10; j++) {
+  for (int j = 0; j < 4; j++) {
     float fj = float(j);
     vec2 hj = vec2(fj, uBeat);
     vec3 bc = bo + vec3((hash(hj) - 0.5) * 1.2, ph * (2.5 + hash(hj + 4.0) * 3.0), (hash(hj + 8.0) - 0.5) * 1.2);
@@ -181,14 +186,14 @@ void main() {
   float acc = 0.0;
   float tMax = min(tO, 30.0);
   float jit = 0.5;
-  for (int i = 0; i < 8; i++) {
-    float sd = (float(i) + jit) / 8.0 * tMax;
+  for (int i = 0; i < 3; i++) { // 3 samples: each is a smooth layer of shafts, together they read as volume
+    float sd = (float(i) + jit) / 3.0 * tMax;
     vec3 p = ro + rd * sd;
     vec2 ps = p.xz + L.xz / L.y * (REEF_SURF - p.y);
     float sh = noise(vec2(ps.x * 0.45 + ps.y * 0.15, ps.y * 0.12 + t * 0.15));
-    acc += smoothstep(0.5, 0.85, sh) * exp(-sd * 0.06) * (0.4 + p.y / REEF_SURF);
+    acc += smoothstep(0.4, 0.95, sh) * exp(-sd * 0.06) * (0.4 + p.y / REEF_SURF);
   }
-  col += vec3(0.65, 0.95, 1.0) * acc / 8.0 * tMax * 0.06 * (0.3 + 0.75 * uBass);
+  col += vec3(0.65, 0.95, 1.0) * acc / 3.0 * tMax * 0.075 * (0.3 + 0.75 * uBass);
 
   // --- glossy bubbles on top ---
   if (tB < tO) {

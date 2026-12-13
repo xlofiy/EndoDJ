@@ -44,30 +44,30 @@ void main() {
   vec2 kC1 = vec2(cos(spin * 0.15), sin(spin * 0.15));
   vec2 kS = vec2(cos(b0), sin(b0)), kS1 = vec2(cos(g0), sin(g0));
   vec2 kS2 = hgTurn(kS, kS), kS21 = hgTurn(hgTurn(kS1, kS1), vec2(0.5403, 0.84147)); // angle 2 s0 + i
-  vec2 kR = vec2(1.0, 0.0), kZ = vec2(1.0, 0.0), kL = vec2(1.0, 0.0), kT = vec2(1.0, 0.0); // sin(1.7 i), sin(i), sin(2.3 i), sin(2.1 i)
-  for (int i = 0; i < 5; i++) {
+  vec2 kR = vec2(1.0, 0.0), kZ = vec2(1.0, 0.0), kT = vec2(1.0, 0.0); // sin(1.7 i), sin(i), sin(2.1 i)
+  for (int i = 0; i < 3; i++) { // 3 streaks: the scene's cost is per streak
     float fi = float(i);
     if (i > 0) {
       kA = hgTurn(kA, vec2(0.82534, 0.56464)); kB = hgTurn(kB, vec2(0.4536, 0.89121)); kC = hgTurn(kC, kC1);
       kS = hgTurn(kS, kS1); kS2 = hgTurn(kS2, kS21);
       kR = hgTurn(kR, vec2(-0.12884, 0.99166)); kZ = hgTurn(kZ, vec2(0.5403, 0.84147));
-      kL = hgTurn(kL, vec2(-0.66628, 0.74571)); kT = hgTurn(kT, vec2(-0.50485, 0.86321));
+      kT = hgTurn(kT, vec2(-0.50485, 0.86321));
     }
-    float len = 3.4 + 0.6 * kL.y;
+    const float len = 3.4; // one length for all: the segment turns below are then constants
     mat2 m1 = hgRot(kA), m2 = hgRot(kB), m3 = hgRot(kC);
     // the tilts and the camera folded into one matrix; the sines stepped by rotation: no trig inside the loop
     mat3 M = icam * mat3(hgTilt(vec3(1.0, 0.0, 0.0), m1, m2, m3), hgTilt(vec3(0.0, 1.0, 0.0), m1, m2, m3), hgTilt(vec3(0.0, 0.0, 1.0), m1, m2, m3));
     float r0 = 2.2 + 0.7 * kR.y, zs = 0.75 + 0.2 * kZ.y;
-    // coarse pass: 4 segments find roughly where the streak passes nearest this pixel
-    float ds = len / 4.0;
+    // coarse pass: 3 segments find roughly where the streak passes nearest this pixel
+    float ds = len / 3.0;
     vec2 cs = kS, c2 = kS2;
-    vec2 k1 = vec2(cos(ds), sin(ds)), k2 = hgTurn(k1, k1);
+    vec2 k1 = vec2(0.423643, 0.905829), k2 = hgTurn(k1, k1); // (cos, sin) of len / 3
     mat2 R1 = mat2(k1.x, k1.y, -k1.y, k1.x), R2 = mat2(k2.x, k2.y, -k2.y, k2.x);
     float rr = r0 + 0.35 * c2.y;
     vec3 pa = M * vec3(cs.x * rr, c2.y * 0.45, cs.y * rr * zs) - oc;
     vec2 a2 = pa.xy / pa.z * FL;
     float best = 10.0, bs = 0.0, bzc = 1.0; // not 1e9: mix() would cancel d away
-    for (int j = 1; j <= 4; j++) {
+    for (int j = 1; j <= 3; j++) {
       cs = R1 * cs; c2 = R2 * c2;
       rr = r0 + 0.35 * c2.y;
       vec3 pb = M * vec3(cs.x * rr, c2.y * 0.45, cs.y * rr * zs) - oc;
@@ -81,12 +81,12 @@ void main() {
     }
     // past the widest ribbon's halo (plus the coarse polyline's sag): this streak adds nothing here
     if (best > 3.4 / max(bzc, 3.0) + 0.03) continue;
-    // fine pass: 6 segments (1/20 of the streak each) over the 1.2 coarse segments round that point
-    float f0 = clamp(bs - 0.6, 0.0, 2.8) * ds;
-    ds *= 0.2;
+    // fine pass: 4 segments (1/10 of the streak each) over the 1.2 coarse segments round that point
+    float f0 = clamp(bs - 0.6, 0.0, 1.8) * ds;
+    ds *= 0.3;
     vec2 kf = vec2(cos(f0), sin(f0));
     cs = hgTurn(kS, kf); c2 = hgTurn(kS2, hgTurn(kf, kf));
-    k1 = vec2(cos(ds), sin(ds)); k2 = hgTurn(k1, k1);
+    k1 = vec2(0.942755, 0.333487); k2 = hgTurn(k1, k1); // (cos, sin) of 0.3 len / 3
     R1 = mat2(k1.x, k1.y, -k1.y, k1.x); R2 = mat2(k2.x, k2.y, -k2.y, k2.x);
     rr = r0 + 0.35 * c2.y;
     pa = M * vec3(cs.x * rr, c2.y * 0.45, cs.y * rr * zs) - oc;
@@ -94,7 +94,7 @@ void main() {
     best = 10.0; bs = 0.0;
     float bz = 1.0;
     vec4 bab = vec4(1.0, 0.0, 0.0, 0.0);
-    for (int j = 1; j <= 6; j++) {
+    for (int j = 1; j <= 4; j++) {
       cs = R1 * cs; c2 = R2 * c2;
       rr = r0 + 0.35 * c2.y;
       vec3 pb = M * vec3(cs.x * rr, c2.y * 0.45, cs.y * rr * zs) - oc;
@@ -117,12 +117,12 @@ void main() {
     float body = smoothstep(1.0, 0.7, abs(u)) * strands;
     float core = exp(-best * best / (w * w) * 60.0) * 0.8 + smoothstep(0.9, 1.0, abs(u)) * smoothstep(1.1, 1.0, abs(u)) * 0.6; // bright centre line and rims
     vec3 tint = mix(vec3(0.31, 0.64, 0.88), vec3(0.66, 0.85, 0.94), 0.5 + 0.5 * kT.y);
-    if (i == 3) tint = vec3(0.35, 0.85, 0.75); // one aqua streak
+    if (i == 2) tint = vec3(0.35, 0.85, 0.75); // one aqua streak
     float bright = ends * (0.7 + 0.4 * uBass) * clamp(7.0 / bz, 0.4, 1.4);
     col += tint * (body * 0.45 + core * 0.55) * bright + vec3(0.3, 0.6, 1.0) * exp(-best / w * 1.5) * 0.12 * bright;
   }
   // floating glass panels catching highlights
-  for (int k = 0; k < 4; k++) {
+  for (int k = 0; k < 3; k++) {
     float fk = float(k);
     vec3 c = vec3(sin(fk * 2.4 + t * 0.05) * 3.2, sin(fk * 1.3 + t * 0.2) * 0.9, cos(fk * 2.4 + t * 0.05) * 3.2);
     vec3 n = normalize(vec3(sin(fk * 3.1 + t * 0.15), 0.3 * sin(fk + t * 0.1), cos(fk * 3.1 + t * 0.15)));
