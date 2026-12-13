@@ -71,8 +71,8 @@ vec4 ddLeaf(vec3 ro, vec3 rd, out float tl) {
       vec3 bn = normalize(ddW() * e.y + DD_A * e.x + DD_N * sqrt(1.0 - e2));
       vec3 br2 = reflect(rd, bn);
       vec3 bead = mix(base * 0.6, ddBg(br2), 0.6) + vec3(0.1, 0.18, 0.1) * (1.0 - e2);
-      float tw = step(0.5 - 0.45 * uHigh, hash(id + floor(uTime * 3.0 + h * 9.0)));
-      bead += vec3(1.0) * pow(max(dot(br2, L), 0.0), 60.0) * (0.6 + 1.6 * tw);
+      float tw = 0.5 + 0.5 * sin(uTime * (0.8 + h * 1.5) + h * 40.0); // a slow, soft twinkle (no strobe)
+      bead += vec3(1.0) * pow(max(dot(br2, L), 0.0), 60.0) * (0.6 + (0.5 + 0.4 * uHigh) * tw);
       col = mix(col, bead, sharp * smoothstep(1.0, 0.75, e2));
     }
   }
@@ -138,15 +138,15 @@ void main() {
     // one sharp window highlight, and a small soft one
     float sp = dot(rf, L);
     drop += vec3(1.0) * smoothstep(0.985, 0.992, sp) * 1.4 + vec3(0.9, 1.0, 0.9) * pow(max(sp, 0.0), 30.0) * 0.25;
-    // caustic crescent at the bottom, away from the light: flashes on the beat
+    // caustic crescent at the bottom, away from the light (steady: it is focused light)
     float cr = smoothstep(0.55, 0.9, dot(n, normalize(vec3(-L.x * 0.4, -1.0, -L.z * 0.4)))) * smoothstep(0.85, 0.35, fres);
-    drop += vec3(0.85, 1.0, 0.7) * cr * (0.35 + 0.8 * uPulse);
+    drop += vec3(0.85, 1.0, 0.7) * cr * 0.5;
     col = drop;
   }
   col = clamp(col, 0.0, 1.0);
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.25); // gentle contrast
   col *= 1.0 - 0.3 * dot(q, q);
-  col *= 1.0 + uPulse * 0.04;
+  col *= 1.0 + 0.02 * (0.5 - 0.5 * cos(6.2832 * x)); // a slow swell, half a beat wide
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 ` };

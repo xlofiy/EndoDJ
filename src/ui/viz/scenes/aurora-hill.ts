@@ -12,26 +12,35 @@ vec3 ahAurora(vec3 ro, vec3 rd, int n) {
   if (rd.y <= 0.0) return acc;
   float sway = 0.6 + 0.9 * uBass;
   float jit = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))); // fine ordered dither
-  for (int i = 0; i < 36; i++) {
+  float fn = float(n);
+  // sheet i sits at height 16 + 30 f, f = (i + jit) / n: its hit point moves linearly with i, so the four
+  // curtain sines advance by a fixed angle per sheet: turn unit vectors instead of calling sin() per sheet
+  vec2 p0 = ro.xz + rd.xz * ((16.0 + 30.0 * jit / fn - ro.y) / rd.y), dp = rd.xz * (30.0 / fn / rd.y);
+  float w = uTime * 0.12;
+  vec4 a0 = vec4(p0.x * 0.03 + w, p0.x * 0.071 - w * 1.3, p0.x * 0.022 - w * 0.8 + 2.0, p0.x * 0.09 + w);
+  vec4 da = dp.x * vec4(0.03, 0.071, 0.022, 0.09);
+  vec4 sn = sin(a0), cs = cos(a0), dsn = sin(da), dcs = cos(da);
+  for (int i = 0; i < 20; i++) {
     if (i >= n) break;
-    float f = (float(i) + jit) / float(n); // dithered sheets: no slicing bands
-    float h = 16.0 + f * 30.0;
-    float t = (h - ro.y) / rd.y;
-    vec2 p = ro.xz + rd.xz * t;
-    if (t > 400.0) break;
-    float w = uTime * 0.12;
-    float z1 = 55.0 + sin(p.x * 0.03 + w) * 14.0 * sway + sin(p.x * 0.071 - w * 1.3) * 6.0;
-    float z2 = 95.0 + sin(p.x * 0.022 - w * 0.8 + 2.0) * 18.0 * sway + sin(p.x * 0.09 + w) * 4.0;
-    float c1 = exp(-pow((p.y - z1) * 0.11, 2.0));
-    float c2 = exp(-pow((p.y - z2) * 0.085, 2.0)) * 0.8;
-    float rays = 0.15 + 1.6 * pow(noise(vec2(p.x * 0.35 + uTime * 0.3, f * 1.5)), 2.0); // vertical folds
+    float f = (float(i) + jit) / fn; // dithered sheets: no slicing bands
+    vec2 p = p0 + dp * float(i);
+    if ((16.0 + 30.0 * f - ro.y) / rd.y > 400.0) break;
+    float z1 = 55.0 + sn.x * 14.0 * sway + sn.y * 6.0;
+    float z2 = 95.0 + sn.z * 18.0 * sway + sn.w * 4.0;
+    vec4 s2 = sn * dcs + cs * dsn; cs = cs * dcs - sn * dsn; sn = s2; // on to the next sheet
+    float e1 = (p.y - z1) * 0.11, e2 = (p.y - z2) * 0.085;
+    float c1 = exp(-e1 * e1), c2 = exp(-e2 * e2) * 0.8;
+    if (c1 + c2 < 0.004) continue; // between the curtains: skip the folds
+    float rx = p.x * 0.35 + uTime * 0.3 + f, ri = floor(rx), rf = rx - ri; // 1D value noise, leaning a little up the sheets: 2 hashes, not 4
+    float rn = mix(hash(vec2(ri, 0.5)), hash(vec2(ri + 1.0, 0.5)), rf * rf * (3.0 - 2.0 * rf));
+    float rays = 0.15 + 1.6 * rn * rn; // vertical folds
     float fall = smoothstep(0.0, 0.05, f) * (exp(-f * 4.0) + 0.15); // sharp lower hem, fading up
     vec3 col = mix(vec3(0.25, 1.0, 0.45), vec3(0.1, 0.75, 0.85), smoothstep(0.05, 0.35, f));
     col = mix(col, vec3(0.15, 0.4, 1.0), smoothstep(0.35, 0.8, f));
     col = mix(col, vec3(0.75, 0.6, 1.0), smoothstep(0.8, 1.0, f) * 0.5);
     acc += col * (c1 + c2) * rays * fall;
   }
-  return acc * (4.5 / float(n)) * (0.55 + 0.6 * uBass + 0.25 * uPulse);
+  return acc * (4.5 / fn) * (0.75 + 0.25 * uBass); // a light source: barely moves with the music
 }
 vec3 ahSky(vec3 ro, vec3 rd, int n) {
   float y = max(rd.y, 0.0);
@@ -44,7 +53,7 @@ vec3 ahSky(vec3 ro, vec3 rd, int n) {
   if (s > 0.965) {
     float d = length(fract(sp) - 0.5 - (vec2(hash(si + 3.1), hash(si + 7.7)) - 0.5) * 0.6);
     float tw = 0.55 + 0.45 * sin(uTime * (2.0 + 6.0 * hash(si + 1.3)) + s * 40.0);
-    col += vec3(0.85, 0.93, 1.0) * smoothstep(0.12, 0.0, d) * tw * (0.5 + 0.9 * uHigh) * smoothstep(0.02, 0.2, y);
+    col += vec3(0.85, 0.93, 1.0) * smoothstep(0.12, 0.0, d) * tw * (0.7 + 0.3 * uHigh) * smoothstep(0.02, 0.2, y);
   }
   return col + ahAurora(ro, rd, n);
 }
@@ -54,22 +63,22 @@ void main() {
   vec3 ro = vec3(sin(t) * 6.0, 3.0 + sin(t * 1.7) * 0.3, cos(t * 0.7) * 4.0 - 4.0);
   vec3 ta = vec3(sin(t * 0.8) * 4.0 - 3.0, 10.0, 50.0);
   vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.3));
-  vec3 col = ahSky(ro, rd, 36);
+  vec3 col;
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   float d = 0.5;
   bool hit = false;
-  for (int i = 0; i < 80; i++) {
+  for (int i = 0; i < 64; i++) {
     vec3 p = ro + rd * d;
     float h = p.y - ahGround(p.xz);
     if (h < 0.003 * d) { hit = true; break; }
-    d += max(0.08, h * 0.5) + d * 0.005;
-    if (d > 260.0 || d > tW) break;
+    d += max(0.08, h * 0.6) + d * 0.008;
+    if (d > 260.0 || d > tW || (rd.y > 0.0 && p.y > 10.5)) break; // the hills top out below 10
   }
   if (hit && d < tW) {
     vec3 p = ro + rd * d;
     float e = 0.15;
     vec3 n = normalize(vec3(ahGround(p.xz - vec2(e, 0.0)) - ahGround(p.xz + vec2(e, 0.0)), 2.0 * e, ahGround(p.xz - vec2(0.0, e)) - ahGround(p.xz + vec2(0.0, e))));
-    vec3 glow = vec3(0.25, 0.85, 0.6) * (0.5 + 0.6 * uBass);
+    vec3 glow = vec3(0.25, 0.85, 0.6) * (0.65 + 0.2 * uBass);
     float grass = noise(p.xz * 1.5) * 0.5 + noise(p.xz * 6.0) * 0.25;
     vec3 base = mix(vec3(0.01, 0.07, 0.03), vec3(0.13, 0.48, 0.16), smoothstep(-0.5, 9.0, p.y) + grass * 0.25);
     vec3 L = normalize(vec3(0.0, 0.8, 1.0)); // the aurora is ahead and above
@@ -84,10 +93,12 @@ void main() {
     vec3 n = normalize(vec3((noise(w) - 0.5) * 0.04, 1.0, (noise(w + 5.0) - 0.5) * 0.04));
     vec3 r = reflect(rd, n);
     float fres = 0.25 + 0.75 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-    col = mix(vec3(0.0, 0.04, 0.08), ahSky(p, r, 14), fres);
+    col = mix(vec3(0.0, 0.04, 0.08), ahSky(p, r, 10), fres);
     col = mix(col, vec3(0.05, 0.18, 0.3), 1.0 - exp(-tW * 0.008));
+  } else {
+    col = ahSky(ro, rd, 20);
   }
-  col += vec3(0.2, 0.7, 0.5) * 0.04 * uPulse;
+  col *= 1.0 + 0.02 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide
   col = 1.0 - exp(-col * 1.4);
   gl_FragColor = vec4(pow(col, vec3(0.95)), 1.0);
 }

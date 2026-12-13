@@ -172,6 +172,10 @@ void main() {
       float age = (u - ue) * 2.4;
       if (age < 0.0 || age > 1.0) continue;
       vec3 sp = vec3(cx + a.x * (ue - 0.5) * 6.0, 0.0, c.z);
+      // the whole burst fits in a sphere of radius 4 around (sp + 1.5 up): skip its droplets when the ray misses that
+      vec3 ob = ro - sp - vec3(0.0, 1.5, 0.0);
+      float bb = dot(ob, rd);
+      if (bb * bb - dot(ob, ob) + 16.0 < 0.0) continue;
       for (int j = 0; j < 7; j++) {
         vec2 h = vec2(float(j), float(k * 2 + e));
         float an = hash(h) * 6.283;
@@ -193,18 +197,18 @@ void main() {
   if (cs.z > 0.0) {
     vec2 sp = cs.xy / cs.z * 1.5;
     vec2 dq = q - sp;
-    col += vec3(1.0, 0.85, 0.6) * (exp(-length(dq) * 14.0) * 0.4 + exp(-abs(dq.y) * 150.0 - abs(dq.x) * 3.0) * 0.3) * (1.0 + 0.5 * uPulse);
+    col += vec3(1.0, 0.85, 0.6) * (exp(-length(dq) * 14.0) * 0.4 + exp(-abs(dq.y) * 150.0 - abs(dq.x) * 3.0) * 0.3) * 1.1; // steady: it is the sun
     for (int k = 1; k < 6; k++) {
       float fk = float(k);
       vec2 gp = sp * (1.0 - fk * 0.42);
-      float rad = 0.025 + 0.03 * fract(fk * 0.618) + 0.03 * uBass;
+      float rad = 0.04 + 0.03 * fract(fk * 0.618);
       float hx = dbHex(q - gp, rad);
       vec3 tint = mix(vec3(0.4, 1.0, 0.9), hue2rgb(uHue + fk * 0.13), 0.5);
-      col += tint * (smoothstep(0.012, 0.0, hx) * 0.07 + smoothstep(0.004, 0.0, abs(hx)) * 0.06) * (0.7 + 0.6 * uPulse);
+      col += tint * (smoothstep(0.012, 0.0, hx) * 0.07 + smoothstep(0.004, 0.0, abs(hx)) * 0.06) * 0.85;
     }
   }
 
-  col *= 1.0 + uPulse * 0.06;
+  col *= 1.0 + 0.025 * (0.5 - 0.5 * cos(6.2832 * fract(bt))); // a slow swell, half a beat wide
   float m = max(max(col.r, col.g), col.b);
   if (m > 0.85) col *= (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m; // roll off highlights, keep the hue
   gl_FragColor = vec4(col, 1.0);

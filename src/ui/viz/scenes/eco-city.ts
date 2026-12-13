@@ -26,44 +26,51 @@ vec3 ecTower(vec3 p, float c, float z0, float off) {
   if (hash(vec2(c + 0.5, z0)) < 0.2) d = 6.0; // an empty plot: the next tower is at least this far along the row
   return vec3(d, q.y, h);
 }
-/* x: distance, y: material (1 glass, 2 garden, 3 white, 4 grass shore, 5 train), z: tower height (glass), w: local y */
+/* a lower bound of the distance to a turbine (q relative to its base): the pole, or the rotor disc and nacelle */
+float ecTurbBound(vec3 q) {
+  vec3 hq = q - vec3(0.0, 13.0, -0.95);
+  return min(max(length(q.xz) - 0.32, q.y - 13.1), max(length(hq.xy) - 5.75, abs(hq.z) - 1.0));
+}
+float ecTurbine(vec3 q, float i) {
+  float pole = max(length(q.xz) - 0.3 + 0.012 * q.y, abs(q.y - 6.5) - 6.5);
+  vec3 hq = q - vec3(0.0, 13.0, -0.45);
+  float nac = length(vec3(hq.xy, max(abs(hq.z + 0.5) - 0.6, 0.0))) - 0.38;
+  vec2 bq = ecRot(ecBlade + i * 1.7) * hq.xy;
+  float sector = 2.0944;
+  float a = mod(atan(bq.y, bq.x) + sector * 0.5, sector) - sector * 0.5;
+  vec2 b2 = length(bq) * vec2(cos(a), sin(a));
+  float blade = ecBox(vec3(b2.x - 2.8, b2.y, hq.z), vec3(2.7, 0.26 - 0.045 * b2.x, 0.05)) - 0.03;
+  return min(min(pole, nac), blade);
+}
+/* x: distance, y: material (1 glass, 2 garden, 3 white, 5 train), z: tower height (glass), w: local y.
+   The shore is not in here: ecShore hits it analytically (sphere tracing crawls along a flat terrace). */
 vec4 ecMap(vec3 p) {
-  // far shore: a flat grassy terrace with a rounded edge
-  vec2 sd = vec2(19.0 - p.z, p.y - 0.5) + 0.5;
-  vec4 r = vec4(min(max(sd.x, sd.y), 0.0) + length(max(sd, 0.0)) - 0.5, 4.0, 0.0, 0.0);
-  // two rows of towers, each cell checks its nearest neighbour too
+  vec4 r = vec4(1e3, 3.0, 0.0, 0.0);
+  // two rows of towers: the tower in p's cell; a neighbour's (radius < 2.4 in an 8 wide cell) is at least 1.6 past the cell edge
   for (int row = 0; row < 2; row++) {
     float z0 = row == 0 ? 27.0 : 37.0, off = row == 0 ? 0.0 : 4.0;
+    if (abs(p.z - z0) > 6.0) { r.x = min(r.x, abs(p.z - z0) - 4.0); continue; } // far from this row: a safe step only
     float fx = (p.x - off) / 8.0;
     float c = floor(fx + 0.5);
-    float c2 = c + (fx - c > 0.0 ? 1.0 : -1.0);
     vec3 t = ecTower(p, c, z0, off);
-    vec3 t2 = ecTower(p, c2, z0, off);
-    if (t2.x < t.x) t = t2;
+    t.x = min(t.x, (0.5 - abs(fx - c)) * 8.0 + 1.6);
     if (t.x < r.x) {
       // roof garden on top, a planted terrace ring halfway up
       float green = step(t.z - 0.45, t.y) + step(abs(t.y - t.z * 0.55), 0.35);
       r = vec4(t.x + 0.06 * step(abs(t.y - t.z * 0.55), 0.35), green > 0.0 ? 2.0 : 1.0, t.z, t.y);
     }
   }
-  // wind turbines along the shore
-  for (int i = 0; i < 3; i++) {
-    vec3 tb = i == 0 ? vec3(-20.0, 0.5, 20.6) : (i == 1 ? vec3(-30.0, 0.5, 25.0) : vec3(21.0, 0.5, 20.6));
-    vec3 q = p - tb;
-    if (length(q.xz) > 6.0 || q.y > 19.0) { r.x = min(r.x, max(length(q.xz) - 5.6, q.y - 18.6)); continue; } // far: a safe step only
-    float pole = max(length(q.xz) - 0.3 + 0.012 * q.y, abs(q.y - 6.5) - 6.5);
-    vec3 hq = q - vec3(0.0, 13.0, -0.45);
-    float nac = length(vec3(hq.xy, max(abs(hq.z + 0.5) - 0.6, 0.0))) - 0.38;
-    vec2 bq = ecRot(ecBlade + float(i) * 1.7) * hq.xy;
-    float sector = 2.0944;
-    float a = mod(atan(bq.y, bq.x) + sector * 0.5, sector) - sector * 0.5;
-    vec2 b2 = length(bq) * vec2(cos(a), sin(a));
-    float blade = ecBox(vec3(b2.x - 2.8, b2.y, hq.z), vec3(2.7, 0.26 - 0.045 * b2.x, 0.05)) - 0.03;
-    float d = min(min(pole, nac), blade);
-    if (d < r.x) r = vec4(d, 3.0, 0.0, 0.0);
-  }
+  // wind turbines along the shore: a cheap bound (pole, rotor disc) for each, the exact shape only for the nearest
+  vec3 q0 = p - vec3(-20.0, 0.5, 20.6), q1 = p - vec3(-30.0, 0.5, 25.0), q2 = p - vec3(21.0, 0.5, 20.6);
+  float b0 = ecTurbBound(q0), b1 = ecTurbBound(q1), b2 = ecTurbBound(q2);
+  vec3 q = q0; float bn = b0, bo = min(b1, b2), ti = 0.0;
+  if (b1 < bn) { q = q1; bo = min(b0, b2); bn = b1; ti = 1.0; }
+  if (b2 < bn) { q = q2; bo = min(b0, b1); bn = b2; ti = 2.0; }
+  float dt = min(bn < 0.3 ? ecTurbine(q, ti) : bn, bo);
+  if (dt < r.x) r = vec4(dt, 3.0, 0.0, 0.0);
   // monorail: a white beam on pillars, and a train gliding along it
   vec3 m = p - vec3(0.0, 5.0, 22.0);
+  if (abs(m.z) > 1.5 || m.y > 2.0) return vec4(min(r.x, max(abs(m.z) - 0.55, m.y - 1.3)), r.yzw); // far from the rail
   float beam = ecBox(m, vec3(40.0, 0.18, 0.3));
   float px = mod(m.x + 5.0, 10.0) - 5.0;
   float pil = ecBox(vec3(px, m.y + 2.5, m.z), vec3(0.22, 2.5, 0.22));
@@ -79,24 +86,41 @@ vec3 ecNormal(vec3 p) {
   const vec2 e = vec2(0.003, -0.003);
   return normalize(e.xyy * ecMap(p + e.xyy).x + e.yyx * ecMap(p + e.yyx).x + e.yxy * ecMap(p + e.yxy).x + e.xxx * ecMap(p + e.xxx).x);
 }
+/* everything but the shore stands in the slab z 14-41.5: march only inside it */
 vec4 ecMarch(vec3 ro, vec3 rd, float tmax, int steps) {
-  float t = 0.05;
-  for (int i = 0; i < 100; i++) {
-    if (i >= steps) break;
+  if (rd.z <= 0.0) return vec4(-1.0);
+  float t = max(0.05, (14.0 - ro.z) / rd.z);
+  tmax = min(tmax, (41.5 - ro.z) / rd.z);
+  if (rd.y > 0.0) tmax = min(tmax, (25.0 - ro.y) / rd.y); // nothing stands taller than 24.5
+  for (int i = 0; i < 64; i++) {
+    if (i >= steps || t > tmax) break;
     vec4 h = ecMap(ro + rd * t);
-    if (h.x < 0.002 * t) return vec4(t, h.yzw);
-    t += h.x * 0.9;
-    if (t > tmax) break;
+    if (h.x < 0.004 * t) return vec4(t, h.yzw);
+    t += h.x;
   }
   return vec4(-1.0);
+}
+/* the far shore: a flat grassy terrace (top y 0.5 from z 19.5) with a rounded front edge; t, or 1e9; n out */
+float ecShore(vec3 ro, vec3 rd, out vec3 n) {
+  n = vec3(0.0, 1.0, 0.0);
+  if (rd.y >= 0.0) return 1e9;
+  float t = (0.5 - ro.y) / rd.y;
+  if (ro.z + rd.z * t >= 19.5) return t;
+  vec2 o = vec2(ro.y, ro.z - 19.5), dv = rd.yz;
+  float a = dot(dv, dv), b = dot(o, dv), h = b * b - a * (dot(o, o) - 0.25);
+  if (h < 0.0) return 1e9;
+  t = (-b - sqrt(h)) / a;
+  vec2 pc = o + dv * t;
+  if (pc.x < 0.0 || pc.y > 0.0) return 1e9;
+  n = vec3(0.0, pc * 2.0);
+  return t;
 }
 vec3 ecSkyL(vec3 ro, vec3 rdL) {
   vec3 w = ecToW(rdL);
   return clouds(ro, w, aeroSky(w));
 }
 const vec3 ecHaze = vec3(0.78, 0.92, 1.0);
-vec3 ecShade(vec3 p, vec3 rd, vec4 h, bool cheap) {
-  vec3 n = ecNormal(p);
+vec3 ecShade(vec3 p, vec3 rd, vec4 h, vec3 n, bool cheap) {
   vec3 sun = ecToL(sunDir());
   float dif = max(dot(n, sun), 0.0);
   vec3 r = reflect(rd, n);
@@ -115,36 +139,39 @@ vec3 ecShade(vec3 p, vec3 rd, vec4 h, bool cheap) {
     float lit = step(0.55, hash(win + h.z));
     col = mix(glass, env, 0.35 + 0.55 * fres);
     col = mix(col, vec3(0.92, 0.97, 1.0) * (0.5 + 0.6 * dif), slab * 0.8);
-    col += vec3(1.0, 0.85, 0.5) * lit * (1.0 - slab) * (0.06 + 0.22 * uPulse);
+    col += vec3(1.0, 0.85, 0.5) * lit * (1.0 - slab) * 0.1; // steady: lamps do not pulse
     col += spec * 2.0;
   } else if (h.y < 2.5) {
-    float tuft = fbm(p.xz * 2.0 + p.y);
+    float tuft = fbm3(p.xz * 2.0 + p.y) + 0.047;
     col = mix(vec3(0.15, 0.5, 0.12), vec3(0.55, 0.88, 0.3), tuft) * (amb + 0.8 * dif);
   } else if (h.y < 3.5) {
     col = vec3(0.95, 0.97, 1.0) * (amb + 0.75 * dif) + spec * 0.8;
   } else if (h.y < 4.5) {
-    float g = fbm(p.xz * 0.4);
+    float g = fbm3(p.xz * 0.4) + 0.047;
     col = mix(vec3(0.25, 0.62, 0.2), vec3(0.61, 0.88, 0.36), g) * (amb + 0.7 * dif);
     col = mix(col, vec3(0.9, 0.88, 0.75), smoothstep(-0.4, -0.9, n.z) * 0.6); // sandy bank
   } else {
     float stripe = smoothstep(0.08, 0.0, abs(h.w - 0.1));
-    col = mix(vec3(0.95, 0.97, 1.0) * (amb + 0.75 * dif), vec3(0.0, 0.7, 0.85) * (0.5 + 0.5 * uPulse), stripe) + spec;
+    col = mix(vec3(0.95, 0.97, 1.0) * (amb + 0.75 * dif), vec3(0.0, 0.62, 0.78), stripe) + spec;
   }
   return col;
 }
 void main() {
   ecBlade = uTime * 1.1 + uBass * 0.12; // the scene clock already speeds up with energetic music
   vec2 q = uv();
-  vec3 ro = vec3(sin(uTime * 0.04) * 6.0, 3.2 + 0.5 * sin(uTime * 0.09) + uPulse * 0.05, -24.0 + sin(uTime * 0.06) * 3.0);
+  vec3 ro = vec3(sin(uTime * 0.04) * 6.0, 3.2 + 0.5 * sin(uTime * 0.09), -24.0 + sin(uTime * 0.06) * 3.0);
   vec3 ta = vec3(sin(uTime * 0.03) * 4.0, 9.0, 30.0);
   vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.5));
   vec3 roW = ecToW(ro);
   vec3 col;
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
-  vec4 h = ecMarch(ro, rd, min(tW, 160.0), 100);
-  if (h.x > 0.0) {
+  vec3 sn;
+  float tS = ecShore(ro, rd, sn);
+  vec4 h = ecMarch(ro, rd, min(min(tW, tS), 160.0), 64);
+  if (h.x > 0.0 || tS < tW) {
+    if (h.x < 0.0) h = vec4(tS, 4.0, 0.0, 0.0);
     vec3 p = ro + rd * h.x;
-    col = ecShade(p, rd, h, false);
+    col = ecShade(p, rd, h, h.y > 3.5 && h.y < 4.5 ? sn : ecNormal(p), false);
     col = mix(col, ecHaze, 1.0 - exp(-h.x * 0.006));
   } else if (tW < 1e8) {
     // calm lake: gentle ripples, mirror of the city and the sky
@@ -154,10 +181,10 @@ void main() {
     vec3 r = reflect(rd, n);
     float fres = 0.15 + 0.85 * pow(1.0 - max(-rd.y, 0.0), 5.0);
     vec3 refl;
-    vec4 hr = ecMarch(p, r, 120.0, 44);
+    vec4 hr = ecMarch(p, r, 120.0, 28);
     if (hr.x > 0.0) {
       vec3 pr = p + r * hr.x;
-      refl = mix(ecShade(pr, r, hr, true), ecHaze, 1.0 - exp(-(tW + hr.x) * 0.006));
+      refl = mix(ecShade(pr, r, hr, ecNormal(pr), true), ecHaze, 1.0 - exp(-(tW + hr.x) * 0.006));
     } else refl = ecSkyL(roW, r);
     col = mix(vec3(0.0, 0.33, 0.42), refl, fres);
     vec3 sunL = ecToL(sunDir());
@@ -166,7 +193,7 @@ void main() {
   } else {
     col = ecSkyL(roW, rd);
   }
-  col *= 1.0 + uPulse * 0.04;
+  col *= 1.0 + 0.025 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide
   float l = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(vec3(l), col, 1.12);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);

@@ -1,14 +1,15 @@
 import type { Scene } from '../scene';
 /** Bubble Meadow: iridescent soap bubbles drifting over a sunny green meadow, with soft bokeh up close */
 export const BUBBLE_MEADOW: Scene = { id: 'bubbles3d', name: 'Bubble Meadow', glsl: `
+float bmSw; // a slow swell, half a beat wide, from the beat phase (continuous, also in Calm mode)
 float bmHill(vec2 p) {
-  return 1.1 * sin(p.x * 0.09 + 0.5) * sin(p.y * 0.07) + 2.2 * sin(p.x * 0.031 - 1.0) + fbm(p * 0.05) * 2.6 - 1.5;
+  return 1.1 * sin(p.x * 0.09 + 0.5) * sin(p.y * 0.07) + 2.2 * sin(p.x * 0.031 - 1.0) + (0.5 * noise(p * 0.05) + 0.25 * noise(p * 0.1015 + vec2(1.7, 9.2))) * 2.6 - 1.22; // fbm octaves 1-2: the rest (< 0.57) folded into the offset
 }
 vec3 bmGround(vec3 p, float d) {
-  float e = 0.25;
-  vec3 n = normalize(vec3(bmHill(p.xz - vec2(e, 0.0)) - bmHill(p.xz + vec2(e, 0.0)), 2.0 * e, bmHill(p.xz - vec2(0.0, e)) - bmHill(p.xz + vec2(0.0, e))));
+  float e = 0.25, h0 = bmHill(p.xz); // forward differences: 3 samples, not 4
+  vec3 n = normalize(vec3(h0 - bmHill(p.xz + vec2(e, 0.0)), e, h0 - bmHill(p.xz + vec2(0.0, e))));
   float wind = noise(p.xz * vec2(1.5, 0.6) + vec2(uTime * (0.8 + uHigh * 2.0), 0.0)) * 0.25; // grass waves in the wind
-  vec3 grass = mix(vec3(0.25, 0.65, 0.21), vec3(0.61, 0.88, 0.36), smoothstep(0.25, 0.75, fbm(p.xz * 0.35)) * 0.7 + wind);
+  vec3 grass = mix(vec3(0.25, 0.65, 0.21), vec3(0.61, 0.88, 0.36), smoothstep(0.25, 0.75, fbm3(p.xz * 0.35) + 0.047) * 0.7 + wind);
   // daisies and buttercups up close
   vec2 cell = floor(p.xz * 2.5);
   float k = hash(cell);
@@ -20,20 +21,20 @@ vec3 bmGround(vec3 p, float d) {
   return mix(col, vec3(0.75, 0.9, 1.0), 1.0 - exp(-d * 0.007));
 }
 /* bubble i: centre and radius (w); fade: 0 while it appears and pops, else 1 */
-vec4 bmBubble(int i, vec3 camP, out float fade) {
+/* w: sin(uTime * 0.31 + i * 2.1), sin(uTime * 0.7 + i), cos(uTime * 0.23 + i), advanced by the caller (no trig per bubble) */
+vec4 bmBubble(int i, vec3 camP, vec3 w, out float fade) {
   float fi = float(i);
-  float k = hash(vec2(fi, 3.7)), k2 = hash(vec2(fi, 9.1)), k3 = hash(vec2(fi, 1.3));
+  // low-discrepancy sequences instead of hashes: this runs for every bubble on every pixel
+  float k = fract(fi * 0.61803 + 0.31), k2 = fract(fi * 0.75488 + 0.17), k3 = fract(fi * 0.56984 + 0.73);
   const float life = 16.0;
   float tt = uTime * (0.35 + 0.25 * k2) + k3 * life;
   float y = mod(tt, life);
   float gen = floor(tt / life); // each new life starts somewhere else
-  float kx = hash(vec2(fi, gen + 0.5));
+  float kx = fract(gen * 0.61803 + fi * 0.38197 + k3 * 3.7);
   fade = smoothstep(0.0, 2.5, y) * smoothstep(life, life - 2.0, y);
-  float r = (0.22 + 0.75 * k * k) * (1.0 + 0.3 * uBass) + 0.05 * uPulse * k;
-  float gust = 1.2 * (1.0 - uPulse) * uPulse * (k2 - 0.5); // a puff of wind after each beat, zero at the beat so nothing snaps
-  vec3 c = vec3((kx - 0.5) * 14.0 + sin(uTime * 0.31 + fi * 2.1) * 1.2 + y * 0.35 + gust,
-                -1.2 + y * 0.55 + sin(uTime * 0.7 + fi) * 0.25,
-                4.0 + k2 * 13.0 + cos(uTime * 0.23 + fi) * 0.8);
+  float r = (0.22 + 0.75 * k * k) * (1.0 + 0.3 * uBass) + 0.03 * bmSw * k;
+  float gust = 0.3 * bmSw * (k2 - 0.5); // a soft puff of wind with each beat
+  vec3 c = vec3((kx - 0.5) * 14.0 + w.x * 1.2 + y * 0.35 + gust, -1.2 + y * 0.55 + w.y * 0.25, 4.0 + k2 * 13.0 + w.z * 0.8);
   return vec4(camP + c, r);
 }
 vec3 bmEnv(vec3 r) {
@@ -42,31 +43,36 @@ vec3 bmEnv(vec3 r) {
 }
 void main() {
   vec2 q = uv();
+  bmSw = 0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0));
   vec3 camP = vec3(uTime * 0.6, 0.0, uTime * 0.4);
   vec3 ro = camP;
   ro.y = bmHill(ro.xz) + 1.7;
   camP.y = ro.y;
   vec3 ta = ro + vec3(sin(uTime * 0.05) * 2.5 + 1.5, 0.7 + 0.4 * sin(uTime * 0.07), 10.0);
   vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.5));
-  vec3 col = clouds(ro, rd, aeroSky(rd));
-  // meadow heightfield
+  vec3 col;
+  // meadow heightfield (never above y 4.5)
   float d = 0.3, tG = 1e9;
   if (rd.y < 0.15) {
-    for (int i = 0; i < 80; i++) {
+    for (int i = 0; i < 24; i++) {
       vec3 p = ro + rd * d;
       float h = p.y - bmHill(p.xz);
       if (h < 0.004 * d) { tG = d; break; }
-      d += max(0.05, h * 0.5) + d * 0.01;
-      if (d > 300.0) break;
+      d += max(0.05, h * 0.8) + d * 0.06;
+      if (d > 150.0 || (rd.y > 0.0 && p.y > 4.5)) break;
     }
-    if (tG > 1e8 && rd.y < 0.0) tG = 300.0; // ran out of steps: distant meadow lost in the haze
-    if (tG < 1e8) col = bmGround(ro + rd * tG, tG);
+    if (tG > 1e8 && rd.y < 0.0) tG = 300.0; // past 150 or out of steps: distant meadow lost in the haze
   }
+  col = tG < 1e8 ? bmGround(ro + rd * tG, tG) : clouds(ro, rd, aeroSky(rd));
   // soap bubbles, composited over what is behind them
   vec3 sd = sunDir();
-  for (int i = 0; i < 12; i++) {
+  // the three wobble phases as unit vectors, turned by a fixed step per bubble
+  vec2 w1 = vec2(cos(uTime * 0.31), sin(uTime * 0.31)), w2 = vec2(cos(uTime * 0.7), sin(uTime * 0.7)), w3 = vec2(cos(uTime * 0.23), sin(uTime * 0.23));
+  const mat2 R21 = mat2(-0.50485, 0.86321, -0.86321, -0.50485), R1 = mat2(0.54030, 0.84147, -0.84147, 0.54030); // turn by 2.1 rad, 1 rad
+  for (int i = 0; i < 7; i++) { // 7 bubbles: each costs every pixel its position maths
     float fade;
-    vec4 b = bmBubble(i, camP, fade);
+    vec4 b = bmBubble(i, camP, vec3(w1.y, w2.y, w3.x), fade);
+    w1 = R21 * w1; w2 = R1 * w2; w3 = R1 * w3;
     vec3 oc = ro - b.xyz;
     float bb = dot(oc, rd), cc = dot(oc, oc) - b.w * b.w, h = bb * bb - cc;
     if (h <= 0.0) continue;
@@ -91,15 +97,16 @@ void main() {
     col = mix(col, bc, fade * (0.6 + 0.4 * smoothstep(0.0, 0.2, ct)));
   }
   // soft bokeh discs drifting in front of the lens
-  for (int k = 0; k < 7; k++) {
+  for (int k = 0; k < 5; k++) {
     float fk = float(k);
-    vec2 bp = vec2(fract(hash(vec2(fk, 1.0)) + uTime * (0.005 + 0.004 * fk)) * 2.4 - 1.2, hash(vec2(fk, 2.0)) - 0.5 + 0.05 * sin(uTime * 0.2 + fk));
-    float br = 0.05 + 0.1 * hash(vec2(fk, 3.0)) + 0.01 * uPulse;
+    vec4 kh = fract(hash(vec2(fk, 1.0)) * vec4(1.0, 13.17, 71.31, 243.7) + vec4(0.0, 0.31, 0.57, 0.83)); // one hash, four numbers
+    vec2 bp = vec2(fract(kh.x + uTime * (0.005 + 0.004 * fk)) * 2.4 - 1.2, kh.y - 0.5 + 0.05 * sin(uTime * 0.2 + fk));
+    float br = 0.05 + 0.1 * kh.z;
     float dd = length(q - bp);
     float disc = smoothstep(br, br - 0.015, dd) * (0.6 + 0.4 * smoothstep(br * 0.5, br, dd));
-    col += mix(vec3(0.6, 1.0, 0.8), vec3(0.6, 0.9, 1.0), hash(vec2(fk, 4.0))) * disc * (0.06 + 0.05 * uHigh);
+    col += mix(vec3(0.6, 1.0, 0.8), vec3(0.6, 0.9, 1.0), kh.w) * disc * (0.06 + 0.05 * uHigh);
   }
-  col *= 1.0 + uPulse * 0.05;
+  col *= 1.0 + bmSw * 0.025;
   vec3 over = max(col - 0.75, 0.0); // soft shoulder: facing the sun stays blue-white, not a flat white slab
   col = min(col, 0.75) + 0.25 * (1.0 - exp(-over * 4.0));
   float l = dot(col, vec3(0.3, 0.55, 0.15));

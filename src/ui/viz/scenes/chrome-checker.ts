@@ -16,7 +16,7 @@ float cpPillar(vec3 p, float r, float h) {
 }
 
 vec3 cpBigC, cpGreenC, cpTopC, cpRingC;
-float cpBigR, cpGreenR;
+float cpBigR, cpGreenR, cpSw;
 mat2 cpTorRot, cpRingRot;
 vec3 cpFill; // a key light from behind the camera, as in every 90s studio render
 const vec3 cpBoundC = vec3(0.0, 2.2, 0.0);
@@ -24,9 +24,10 @@ const float cpBoundR2 = 34.0;
 
 void cpSetup() {
   float t = uTime;
-  cpBigR = 1.5 + 0.12 * uPulse + 0.15 * uBass;
+  cpSw = (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide (continuous, also in Calm mode)
+  cpBigR = 1.5 + 0.05 * cpSw + 0.15 * uBass;
   cpBigC = vec3(0.0, cpBigR + 0.1 + 0.25 * (0.5 + 0.5 * sin(t * 0.9)), 0.0);
-  cpGreenR = 0.62 + 0.14 * uPulse;
+  cpGreenR = 0.62 + 0.03 * cpSw;
   cpGreenC = vec3(2.3, cpGreenR + 0.45 * abs(sin(t * 1.4)), 2.4); // a bouncing ball
   cpTopC = vec3(-1.9, 3.78 + 0.15 * sin(t * 1.1), -3.2);
   cpRingC = vec3(0.0, 4.5 + 0.2 * sin(t * 0.7), 0.0);
@@ -70,7 +71,7 @@ vec2 cpBound(vec3 ro, vec3 rd) {
 vec2 cpMarch(vec3 ro, vec3 rd, int steps) {
   vec2 span = cpBound(ro, rd);
   float t = span.x;
-  for (int i = 0; i < 96; i++) {
+  for (int i = 0; i < 64; i++) {
     if (i >= steps || t > span.y) break;
     vec2 m = cpMap(ro + rd * t);
     if (m.x < 0.0008 * t + 0.0005) return vec2(t, m.y);
@@ -83,11 +84,11 @@ float cpShadow(vec3 ro) {
   vec2 span = cpBound(ro, rd);
   if (span.x > span.y) return 1.0;
   float res = 1.0, t = max(span.x, 0.02);
-  for (int i = 0; i < 32; i++) {
+  for (int i = 0; i < 16; i++) {
     float h = cpMap(ro + rd * t).x;
     res = min(res, 18.0 * h / t);
     if (res < 0.001) break;
-    t += clamp(h, 0.03, 0.6);
+    t += clamp(h, 0.06, 1.0);
     if (t > span.y) break;
   }
   return smoothstep(0.0, 1.0, res);
@@ -97,7 +98,7 @@ vec3 cpSky(vec3 ro, vec3 rd) {
   vec3 col = clouds(ro, rd, aeroSky(rd));
   float s = max(dot(rd, sunDir()), 0.0);
   float ang = acos(min(s, 1.0));
-  col += vec3(1.0, 0.95, 0.85) * (pow(s, 10.0) * 0.08 + pow(s, 80.0) * 0.4) * (1.0 + 0.4 * uPulse); // big Bryce halo
+  col += vec3(1.0, 0.95, 0.85) * (pow(s, 10.0) * 0.08 + pow(s, 80.0) * 0.4) * 1.1; // big Bryce halo (steady: it is the sun)
   col += vec3(0.9, 0.95, 1.0) * exp(-pow((ang - 0.36) * 22.0, 2.0)) * 0.07; // faint 22-degree ring
   return col;
 }
@@ -133,7 +134,7 @@ vec3 cpFloorFlat(vec3 p, float t) {
 }
 /* what a reflected ray sees: an object, the floor or the sky */
 vec3 cpTrace2(vec3 ro, vec3 rd) {
-  vec2 h = cpMarch(ro, rd, 48);
+  vec2 h = cpMarch(ro, rd, 24);
   float tF = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   if (h.x > 0.0 && h.x < tF) { vec3 p = ro + rd * h.x; return cpShadeFlat(p, cpNormal(p), h.y); }
   if (tF < 1e8) return cpFloorFlat(ro + rd * tF, tF);
@@ -158,7 +159,7 @@ void main() {
 
   vec3 col;
   float tF = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
-  vec2 h = cpMarch(ro, rd, 96);
+  vec2 h = cpMarch(ro, rd, 48);
   if (h.x > 0.0 && h.x < tF) {
     vec3 p = ro + rd * h.x;
     vec3 n = cpNormal(p);
@@ -171,7 +172,7 @@ void main() {
       col = refl * vec3(0.92, 0.96, 1.0) + spec * 4.0; // perfect chrome
     } else {
       float dif = max(dot(n, sunDir()), 0.0) * sha + 0.7 * max(dot(n, cpFill), 0.0);
-      vec3 base = cpMatCol(h.y) * (1.0 + 0.25 * uPulse * step(4.5, h.y));
+      vec3 base = cpMatCol(h.y);
       col = base * (0.2 + 0.85 * dif) + vec3(0.04, 0.07, 0.12) * (0.5 + 0.5 * n.y);
       float gloss = h.y > 3.5 && h.y < 4.5 ? 0.04 : 0.1; // the white pillar is satin
       col = mix(col, refl, gloss + 0.5 * fres) + spec * 3.0 + pow(max(dot(r, cpFill), 0.0), 60.0) * 0.9; // candy gloss
@@ -187,7 +188,7 @@ void main() {
     vec3 r = vec3(rd.x, -rd.y, rd.z);
     float fres = 0.1 + 0.6 * pow(1.0 - (-rd.y), 6.0);
     vec3 refl;
-    vec2 hr = cpMarch(p, r, 48);
+    vec2 hr = cpMarch(p, r, 24);
     if (hr.x > 0.0) { vec3 pr = p + r * hr.x; refl = cpShadeFlat(pr, cpNormal(pr), hr.y); }
     else refl = cpSky(p, r);
     col = mix(base, refl, fres);
@@ -200,7 +201,7 @@ void main() {
   vec3 cs = transpose3(cam) * sunDir();
   if (cs.z > 0.0) {
     vec2 sp = cs.xy / cs.z * focal;
-    float fade = smoothstep(1.4, 0.4, length(sp)) * (0.8 + 0.4 * uPulse);
+    float fade = smoothstep(1.4, 0.4, length(sp)) * 0.9; // steady: it is the sun
     for (int k = 0; k < 5; k++) {
       float fk = float(k);
       vec2 gp = sp * (0.55 - fk * 0.42);
@@ -215,7 +216,7 @@ void main() {
   // a touch of over-saturation; highlights are allowed to clip
   float l = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(vec3(l), col, 1.15);
-  col *= 1.0 + uPulse * 0.05;
+  col *= 1.0 + cpSw * 0.025;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 ` };

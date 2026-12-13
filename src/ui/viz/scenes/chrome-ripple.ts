@@ -33,7 +33,7 @@ vec3 crDome(vec3 d) {
   col = mix(col, vec3(0.42, 0.56, 0.68), smoothstep(0.45, 0.6, y) * smoothstep(0.85, 0.7, y)); // steel band: dark ring lines
   col = mix(col, vec3(0.95, 0.97, 0.98), smoothstep(0.8, 0.95, y));
   col += vec3(0.25) * smoothstep(0.9, 0.99, dot(d, normalize(vec3(0.35, 1.0, 0.25)))); // softbox
-  float sp = uTime * 0.07 + uMid * 1.2;
+  float sp = uTime * 0.07 + uMid * 0.3; // the lights drift, never jump, with the mids
   vec3 lime = vec3(0.55, 0.92, 0.25), cyan = vec3(0.35, 0.8, 0.97);
   for (int i = 0; i < 5; i++) {
     float fi = float(i);
@@ -42,7 +42,7 @@ vec3 crDome(vec3 d) {
     float daz = abs(mod(atan(d.z, d.x) - az + 3.14159, 6.28318) - 3.14159);
     float k = smoothstep(0.32, 0.2, daz) * smoothstep(0.13, 0.06, abs(y - el)); // long soft strip lights
     vec3 pc = i == 1 || i == 3 ? vec3(1.2) : mix(lime, cyan, fract(fi * 0.5 + uMid * 0.5) > 0.5 ? 1.0 - uMid : uMid);
-    col = mix(col, pc * (1.0 + 0.25 * uPulse), k);
+    col = mix(col, pc, k); // steady: these are lights
   }
   return col;
 }
@@ -134,7 +134,7 @@ void main() {
   float bk = crBokeh(q, 5.0, 1.3) + crBokeh(q * 1.3 + 0.37, 8.0, 7.9) * 0.7;
   col = mix(col, vec3(0.92, 0.99, 1.0), clamp(bk * (0.35 + 0.35 * uHigh), 0.0, 0.8));
   col *= 1.0 - 0.18 * dot(q, q); // vignette
-  col *= 1.0 + uPulse * 0.05;
+  col *= 1.0 + 0.025 * (0.5 - 0.5 * cos(6.2832 * fract(bt))); // a slow swell, half a beat wide
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 ` };
