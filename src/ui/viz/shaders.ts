@@ -250,7 +250,9 @@ void main() {
     col += vec3(1.0, 0.95, 0.85) * 0.25 * vis * exp(-length(q - sp) * 6.0);
   }
   col *= 1.0 + sw * 0.025;
-  gl_FragColor = vec4(pow(clamp(col, 0.0, 1.5), vec3(0.92)), 1.0);
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft highlight shoulder: no blown-out white
+  gl_FragColor = vec4(pow(col, vec3(0.92)), 1.0);
 }
 `;
 
@@ -318,6 +320,8 @@ void main() {
     }
   }
   col *= 1.0 + orbSw * 0.025;
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft highlight shoulder: no blown-out white
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -359,6 +363,8 @@ void main() {
     col += vec3(1.0, 0.95, 0.8) * pow(max(dot(r, sunDir()), 0.0), 200.0) * 3.0; // glints
     col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-d * 0.008));
   }
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft highlight shoulder: no blown-out white
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -412,6 +418,8 @@ void main() {
     col = mix(vec3(0.0, 0.2, 0.3), aeroSky(r), fres);
     col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-tW * 0.015));
   } else col = clouds(ro, rd, aeroSky(rd));
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft highlight shoulder: no blown-out white
   gl_FragColor = vec4(col, 1.0);
 }
 `;

@@ -148,7 +148,8 @@ void main() {
   } else col = mpSky(rd);
   if (tHit < 1e8) col = mix(col, vec3(0.84, 0.88, 0.92), 1.0 - exp(-tHit * 0.0012)); // dry desert haze
   col *= 1.0 + 0.03 * uPulse;
-  col = clamp(col, 0.0, 1.5);
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
   gl_FragColor = vec4(col * (1.22186 + col * (-0.42822 + col * 0.20992)), 1.0); // pow(col, 0.92) within 1 / 255: no log and exp per channel
 }
 ` };

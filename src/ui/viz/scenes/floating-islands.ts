@@ -125,7 +125,7 @@ void main() {
     float fres = pow(1.0 - max(dot(-rd, n), 0.0), 4.0);
     col += vec3(0.6, 0.85, 1.0) * fres * 0.35; // Aero rim light
     col += pow(max(dot(r, sun), 0.0), 40.0) * (mat > 0.5 ? 0.7 : 0.25); // glossy canopy
-    col = mix(col, haze, 1.0 - exp(-d * 0.008));
+    col = mix(col, haze, 1.0 - exp(-d * 0.011)); // ~80% haze at the 140 march limit: islands fade in, no pop
   }
 
   // --- waterfalls: shimmering sheets pouring off the rim facing the flight path ---
@@ -180,7 +180,8 @@ void main() {
     col = col * (1.0 - 0.6 * fres) + film * aeroSky(rr) * fres * 0.9 + pow(max(dot(rr, sun), 0.0), 80.0) * 2.0;
   }
 
-  col *= 1.0 + fiSw * 0.025;
+  col = max(col * (1.0 + fiSw * 0.025), 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
   gl_FragColor = vec4(col, 1.0);
 }
 ` };

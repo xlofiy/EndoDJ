@@ -190,6 +190,8 @@ void main() {
   }
 
   col *= 1.0 - 0.18 * dot(q, q);
-  gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(0.95)), 1.0);
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
+  gl_FragColor = vec4(pow(col, vec3(0.95)), 1.0);
 }
 ` };

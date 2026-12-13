@@ -223,7 +223,8 @@ void main() {
   // surface brightness bloom toward the top
   float up = max(rd.y, 0.0);
   col += vec3(0.5, 0.9, 1.0) * up * up * 0.25; // steady: no beat on the light
-  col = clamp(col, 0.0, 1.5);
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
   gl_FragColor = vec4(col * (1.13379 + col * (-0.25481 + col * 0.12305)), 1.0); // pow(col, 0.95) within 0.6 / 255: no log and exp per channel
 }
 ` };

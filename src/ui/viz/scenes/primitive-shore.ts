@@ -233,6 +233,8 @@ void main() {
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.2);
   col *= 1.0 - 0.22 * dot(q, q);
   col *= 1.0 + 0.03 * sin(x * 3.14159); // a soft swell, no flash
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
+  gl_FragColor = vec4(col, 1.0);
 }
 ` };
