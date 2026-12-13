@@ -4,9 +4,17 @@ import notices from '../docs/THIRD_PARTY.md?raw';
 const shippedFiles = Object.keys(import.meta.glob('../public/loops/*.ogg')).map((p) => p.split('/').pop());
 import { detectBeatGrid } from '../src/audio/bpm';
 import { camelot, detectKey, parseKey } from '../src/audio/key';
-import { bpmFromName, withNameHint, GENRES, LOOPS, loopLengthSeconds, renderLoop } from '../src/loops/catalog';
+import { syncTempo } from '../src/audio/mixmath';
+import { bpmFromName, withNameHint, GENRES, LOOPS, loopLengthSeconds, renderLoop as renderFresh, type LoopDef } from '../src/loops/catalog';
 
 const SR = 44100;
+
+// the tests of one loop run back to back: render it once (single slot, so memory stays flat)
+let last: { id: string; ch: Float32Array[] } | null = null;
+function renderLoop(def: LoopDef, sr: number): Float32Array[] {
+  if (last?.id !== def.id) last = { id: def.id, ch: renderFresh(def, sr) };
+  return last.ch;
+}
 
 // rendering every loop is real DSP work: slow CI runners (Windows) need more than the 5 s default
 describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
@@ -31,6 +39,18 @@ describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
       expect(peak).toBeLessThanOrEqual(0.8901);
       expect(peak).toBeGreaterThan(0.5); // normalised, not silent
       expect(energy / L.length).toBeGreaterThan(1e-5);
+      if (def.bpm > 0) {
+        // seamless wrap: the jump from the last sample to the first is no bigger than any step inside the loop
+        let step = 0;
+        for (let i = 1; i < L.length; i++) step = Math.max(step, Math.abs(L[i] - L[i - 1]), Math.abs(R[i] - R[i - 1]));
+        expect(Math.max(Math.abs(L[0] - L[L.length - 1]), Math.abs(R[0] - R[R.length - 1]))).toBeLessThanOrEqual(step);
+      }
+      if (def.genre === 'Aero' && def.bpm > 0) {
+        // level-matched to the first Aero loops (about -12.5 dB RMS); kick-less tops sit lower but sound as loud
+        const rmsDb = 10 * Math.log10(energy / L.length);
+        expect(rmsDb).toBeGreaterThan(-17);
+        expect(rmsDb).toBeLessThan(-9);
+      }
     });
 
     // Resonant 303 filter sweeps smear energy over all 12 pitch classes (chroma is flat apart
@@ -61,6 +81,23 @@ describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
       });
     }
   }
+});
+
+describe('Aero drum loops', () => {
+  it('cover every song tempo from 80 to 175 BPM within 15 % (half / double time aware)', () => {
+    const drums = LOOPS.filter((l) => l.genre === 'Aero' && l.kind === 'drums' && !l.key && l.bpm > 0);
+    expect(drums.length).toBeGreaterThanOrEqual(8);
+    for (let song = 80; song <= 175; song++) {
+      const best = Math.min(...drums.map((l) => Math.abs(Math.log(syncTempo(l.bpm, song)))));
+      expect(best, `${song} BPM`).toBeLessThan(Math.log(1.15));
+    }
+  });
+  it('has 12 to 18 beat loops, tonal ones labelled with a key', () => {
+    const aero = LOOPS.filter((l) => l.genre === 'Aero' && l.bpm > 0);
+    expect(aero.length).toBeGreaterThanOrEqual(12);
+    expect(aero.length).toBeLessThanOrEqual(18);
+    for (const l of aero) expect(Boolean(l.key), l.id).toBe(l.kind !== 'drums'); // drums key-neutral, tonal loops keyed
+  });
 });
 
 describe('bundled CC0 sounds', () => {

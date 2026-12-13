@@ -68,3 +68,5 @@ CC0 hardstyle material found (OpenGameArt, "Hardstyler" by Of Far Different Natu
 without a clear, loopable tempo, so it is not bundled. Two CC0 chill tracks for Aero ("Calm Loop" by wipics,
 "Calm Ambient 2") failed the tempo re-check after cutting and are not bundled either. Freesound.org was not usable from the build
 environment (it rejects automated requests; its API needs a personal key).
+The second Aero set (12 loops: future funk, city pop, mallsoft, downtempo, Y2K pop, hyperpop, pads, droplets) is
+also synthesised in `src/loops/catalog.ts` (MIT); no third-party audio was added.

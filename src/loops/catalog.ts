@@ -182,6 +182,14 @@ function pattern(p: string, stepSec: number, bars: number, fn: (t: number, accen
 
 const s16 = (bpm: number) => 60 / bpm / 4;
 
+/** Soft-clip the noise spikes of a kick-less tops loop so, once peak-normalised, it is as loud as a full groove (per sample, so the wrap stays seamless). */
+function tame(c: Canvas, drive = 2): void {
+  for (let i = 0; i < c.length; i++) {
+    c.L[i] = softClip(c.L[i], drive);
+    c.R[i] = softClip(c.R[i], drive);
+  }
+}
+
 const MINOR = [0, 12, 15, 19];
 const MAJOR = [0, 12, 16, 19];
 
@@ -1324,6 +1332,233 @@ export const LOOPS: LoopDef[] = [
       const st = s16(bpm);
       pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 140, f1: 48, decay: 0.24, drive: 1.4 }));
       pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 1260 + i, { decay: 0.09, gain: 0.25 }));
+    },
+  },
+  // Aero set 2: grooves to play over chill / future-funk / city-pop / vapor / Y2K-pop / hyperpop songs.
+  // Kick and snare sit exactly on the grid (decks load loops with firstBeat 0); only hats and percussion swing.
+  {
+    id: 'aero-downtempo-break',
+    name: 'Downtempo Break',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 88,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      const sw = st * 0.16;
+      pattern('x.........x.....x.x.......x..x..', st, 4, (t) => kick(c, t, { f0: 120, f1: 50, decay: 0.2, drive: 1.3 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => snare(c, t, 1400 + i, { gain: 0.7, tone: 200, decay: 0.1 }));
+      pattern('.......x.........x.....x...x....', st, 4, (t, _a, i) => snare(c, t, 1420 + i, { gain: 0.18, tone: 220, decay: 0.05 }));
+      pattern('x.xxx.x.x.xxx.x.', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 1440 + i, { decay: 0.03, gain: i % 4 ? 0.12 : 0.2, pan: 0.3 }));
+    },
+  },
+  {
+    id: 'aero-mallsoft-tops',
+    name: 'Mallsoft Tops (no kick)',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 96,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      // tops only, so it layers over a song's own kick and bass
+      const st = s16(bpm);
+      const sw = st * 0.18;
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 1460 + i, 0.3));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => snare(c, t, 1480 + i, { gain: 0.15, tone: 1700, decay: 0.012, bright: 5000 }));
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 1500 + i, { decay: 0.045, gain: i % 2 ? 0.3 : 0.45, pan: i % 2 ? 0.5 : -0.5 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 1540 + i, { decay: 0.14, gain: 0.35 }));
+      tame(c);
+    },
+  },
+  {
+    id: 'aero-citypop-groove',
+    name: 'City Pop Groove',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 104,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      const sw = st * 0.1;
+      pattern('x......x..x.....x.....x...x..x..', st, 4, (t) => kick(c, t, { f0: 130, f1: 52, decay: 0.16, drive: 1.3 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => snare(c, t, 1560 + i, { gain: 0.75, tone: 230, decay: 0.09 }));
+      pattern('......x.........', st, 4, (t, _a, i) => snare(c, t, 1580 + i, { gain: 0.15, tone: 240, decay: 0.04 }));
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 1600 + i, { decay: 0.025, gain: i % 4 === 2 ? 0.22 : 0.1 }));
+      pattern('..............x.', st, 4, (t, _a, i) => hat(c, t, 1670 + i, { decay: 0.09, gain: 0.14, pan: -0.3 }));
+    },
+  },
+  {
+    id: 'aero-shaker-tops',
+    name: 'Glossy Shaker Tops (no kick)',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 112,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      const sw = st * 0.12;
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 1680 + i, 0.3));
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 1700 + i, { decay: 0.05, gain: i % 4 === 2 ? 0.5 : 0.3, pan: 0.4 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 1770 + i, { decay: 0.09, gain: 0.45, pan: -0.4 }));
+      pattern('x...............', st, 4, (t, _a, i) => snare(c, t, 1790 + i, { gain: 0.15, tone: 1500, decay: 0.015, bright: 5000 }));
+      tame(c);
+    },
+  },
+  {
+    id: 'aero-future-funk-drums',
+    name: 'Future Funk Disco',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 118,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 150, f1: 52, decay: 0.15, drive: 1.5 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 1800 + i, 0.6));
+      pattern('....x.......x...', st, 4, (t, _a, i) => snare(c, t, 1820 + i, { gain: 0.35, tone: 240, decay: 0.07 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 1840 + i, { decay: 0.1, gain: 0.22 }));
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t, 1860 + i, { decay: 0.015, gain: 0.07, pan: i % 2 ? 0.5 : -0.5 }));
+    },
+  },
+  {
+    id: 'aero-y2k-pop-beat',
+    name: 'Y2K Pop Beat',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 126,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      pattern('x...x...x...x...x...x...x...x.x.', st, 4, (t) => kick(c, t, { f0: 160, f1: 50, decay: 0.17, drive: 1.8 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 1930 + i, 0.55));
+      pattern('....x.......x...', st, 4, (t, _a, i) => snare(c, t, 1950 + i, { gain: 0.4, tone: 200, decay: 0.1 }));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 1970 + i, { decay: 0.03, gain: 0.14, pan: -0.3 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 2000 + i, { decay: 0.05, gain: 0.18, pan: 0.4 }));
+    },
+  },
+  {
+    id: 'aero-hyperpop-drums',
+    name: 'Hyperpop Glitter Drums',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 150,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      pattern('x.....x...x.....x.....x...x..x..', st, 4, (t) => kick(c, t, { f0: 190, f1: 50, decay: 0.14, drive: 2 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 2020 + i, 0.7));
+      pattern('x.x.x.x.x.x.x.x.x.x.x.x.x.x.xxxx', st, 4, (t, _a, i) => hat(c, t, 2040 + i, { decay: 0.02, gain: 0.16, pan: Math.sin(i * 0.7) * 0.6 }));
+      // 32nd-note glitter rolls into every second bar
+      for (let bar = 1; bar < 4; bar += 2) for (let k = 0; k < 8; k++) hat(c, (bar * 16 + 12 + k / 2) * st, 2100 + bar * 8 + k, { decay: 0.012, gain: 0.06 + k * 0.012 });
+    },
+  },
+  {
+    id: 'aero-bubblegum-bounce',
+    name: 'Bubblegum Bounce',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 160,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 170, f1: 55, decay: 0.12, drive: 1.8 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 2140 + i, 0.6));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 2160 + i, { decay: 0.05, gain: 0.2 }));
+      pattern('.x.x.x.x.x.x.x.x', st, 4, (t, _a, i) => snare(c, t, 2180 + i, { gain: 0.12, tone: 1800, decay: 0.01, bright: 6000 }));
+    },
+  },
+  {
+    id: 'aero-vapor-pad',
+    key: 'Fm',
+    name: 'Vapor Glass Pad',
+    genre: 'Aero',
+    kind: 'synth',
+    bpm: 90,
+    bars: 4,
+    steadyBeat: false,
+    render(c, bpm) {
+      const bar = (4 * 60) / bpm;
+      // Fm – Db – Ab – Eb, soft beatless pad with a chime per bar (no drums: sits on any groove)
+      const chords: [number, number[]][] = [[53, [0, 3, 7]], [49, [0, 4, 7]], [56, [0, 4, 7]], [51, [0, 4, 7]]];
+      const notes: SynthNote[] = [];
+      chords.forEach(([r, iv], b) => iv.forEach((x) => notes.push({ t: b * bar, dur: bar * 0.9, note: r + 12 + x })));
+      synth(c, notes, { wave: 'supersaw', voices: 3, cutoff: 1800, res: 0.4, detune: 10, gain: 0.25, attack: 0.4, release: 0.5, width: 1 });
+      synth(c, chords.map(([r], b) => ({ t: b * bar, dur: bar * 0.9, note: r - 12 })), { wave: 'sine', cutoff: 300, gain: 0.35, attack: 0.2, release: 0.5 });
+      const chime: SynthNote[] = chords.map(([r, iv], b) => ({ t: b * bar + bar / 2, dur: 0.1, note: r + 24 + iv[2], vel: 0.5 }));
+      synth(c, chime, { wave: 'sine', cutoff: 9000, gain: 0.2, release: 1.2 });
+    },
+  },
+  {
+    id: 'aero-citypop-keys',
+    key: 'Dm',
+    name: 'City Pop Keys',
+    genre: 'Aero',
+    kind: 'synth',
+    bpm: 108,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // Dm – Bb – F – C, e-piano-like stabs on the off-beats with a bouncing bass
+      const chords: [number, number[]][] = [[62, [0, 3, 7]], [58, [0, 4, 7]], [65, [-5, 0, 4]], [60, [0, 4, 7]]];
+      synth(c, chordStabs(chords, [3, 6, 10, 14], bpm, 1.4), { wave: 'tri', cutoff: 3500, envMod: 2500, envDecay: 0.08, gain: 0.3, width: 0.8, release: 0.12 });
+      const bass: SynthNote[] = [];
+      chords.forEach(([r], b) => [0, 7, 10].forEach((s, k) => bass.push({ t: (b * 16 + s) * st, dur: st * 2.5, note: r - 24 + (k === 1 ? 12 : 0) })));
+      synth(c, bass, { wave: 'sine', cutoff: 400, gain: 0.45, drive: 1.3 });
+      pattern('x.......x.......', st, 4, (t) => kick(c, t, { f0: 120, f1: 50, decay: 0.14, drive: 1.2, gain: 0.7 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 2200 + i, 0.4));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 2220 + i, { decay: 0.03, gain: 0.1 }));
+    },
+  },
+  {
+    id: 'aero-water-drop-rhythm',
+    key: 'Eb',
+    name: 'Water Drop Rhythm',
+    genre: 'Aero',
+    kind: 'synth',
+    bpm: 100,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // Eb-major-pentatonic droplets on a 16th grid over a held Eb / Bb bed, soft four-to-the-floor
+      const scale = [63, 65, 67, 70, 72, 75, 77, 79];
+      const steps = [0, 3, 6, 8, 10, 13];
+      const drops: SynthNote[] = [];
+      for (let bar = 0; bar < 4; bar++) steps.forEach((s, k) => drops.push({ t: (bar * 16 + s) * st, dur: st * 0.3, note: scale[(k * 3 + bar * 2) % scale.length] + 12, vel: k % 2 ? 0.6 : 1 }));
+      synth(c, drops, { wave: 'sine', cutoff: 9000, gain: 0.35, release: 0.2, width: 1 });
+      synth(c, [0, 2].map((b) => ({ t: b * 16 * st, dur: 31 * st, note: b ? 46 : 39 })), { wave: 'sine', cutoff: 300, gain: 0.35, attack: 0.1, release: 0.4 });
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 130, f1: 50, decay: 0.16, drive: 1.3, gain: 0.9 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 2230 + i, 0.35));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 2240 + i, { decay: 0.04, gain: 0.12 }));
+    },
+  },
+  {
+    id: 'aero-bubble-hyper-arp',
+    key: 'Bb',
+    name: 'Bubbly Hyper Arp',
+    genre: 'Aero',
+    kind: 'synth',
+    bpm: 155,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // Bb – F – Gm – Eb, bubbly square-ish 16th arp, two octaves up, with a light kick
+      const chords = [[70, 74, 77, 82], [65, 69, 72, 77], [67, 70, 74, 79], [63, 67, 70, 75]];
+      const notes: SynthNote[] = [];
+      for (let i = 0; i < 64; i++) notes.push({ t: i * st, dur: st * 0.7, note: chords[i >> 4][[0, 1, 2, 3, 2, 1][i % 6]] + (i % 8 === 7 ? 12 : 0), vel: i % 4 ? 0.6 : 1 });
+      synth(c, notes, { wave: 'pulse', cutoff: 2500, envMod: 3000, envDecay: 0.03, gain: 0.25, width: 1, release: 0.06 });
+      synth(c, chords.map((ch, b) => ({ t: b * 16 * st, dur: 15 * st, note: ch[0] - 36 })), { wave: 'sine', cutoff: 300, gain: 0.4 });
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 160, f1: 55, decay: 0.12, drive: 1.6, gain: 0.8 }));
     },
   },
   ...(

@@ -186,6 +186,13 @@ FX → history → automix crossfade), with no console errors:
     Canyon, Aurora, Bubble Meadow, Eco City, Floating Islands are still 34-50 ms in SwiftShader.
 - **Fixes**: BPM low-band ripple (40-60 Hz kicks could pull the tempo to 3/4); a track loaded while
   background analysis ran lost its beat grid; Web Audio low/high-pass Q is in dB.
+- **Aero loops, set 2** (`src/loops/catalog.ts`, all synthesised): 12 more, 18 Aero beat loops in all. Drums (no key,
+  so Auto-set uses them as bridges): Downtempo Break 88, Mallsoft Tops 96 and Glossy Shaker Tops 112 (no kick, for layering
+  over a song; `tame()` soft-clips their noise peaks to match level), City Pop Groove 104, Future Funk Disco 118, Y2K Pop
+  Beat 126, Hyperpop Glitter Drums 150, Bubblegum Bounce 160. Keyed: Vapor Glass Pad 90 Fm (beatless), City Pop Keys 108
+  Dm, Water Drop Rhythm 100 Eb, Bubbly Hyper Arp 155 Bb. Tests: seamless wrap, Aero RMS band (-17…-9 dB), every song
+  tempo 80–175 has an Aero drum loop within 15 % via `syncTempo`; renders cached per loop (loops suite 52 s → 29 s).
+  Not checked by ear. Automix layers (`startLayer`) still use raw `playbackRate` (no half/double time, no key shift).
 
 ## DDJ-FLX2 facts (from the official manual DRI1917A, downloaded from downloads.support.alphatheta.com)
 - Per deck: jog (top = scratch, outer = bend, SHIFT + top = search), 8 pads, SHIFT, CUE (SHIFT = start),
