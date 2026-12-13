@@ -4,10 +4,13 @@ import { AURORA_HILL } from './aurora-hill';
 import { BLUE_MARBLE } from './blue-marble';
 import { BUBBLE_MEADOW } from './bubble-meadow';
 import { CHROME_CHECKER } from './chrome-checker';
+import { CHROME_RIPPLE } from './chrome-ripple';
+import { DEWDROP } from './dewdrop';
 import { DOLPHIN_BAY } from './dolphin-bay';
 import { ECO_CITY } from './eco-city';
 import { FLOATING_ISLANDS } from './floating-islands';
 import { GLASS_ECLIPSE } from './glass-eclipse';
+import { GREEN_CORE } from './green-core';
 import { HARMONY_GLASS } from './harmony-glass';
 import { INSIDE_COMPUTER } from './inside-computer';
 import { NEBULA_BURST } from './nebula-burst';
@@ -28,12 +31,14 @@ export const SCENES: Scene[] = [
   UNDERWATER,
   BLUE_MARBLE,
   FLOATING_ISLANDS,
+  DEWDROP,
   INSIDE_COMPUTER,
   SLICED_GLOBE,
   AQUA_WAVES,
   NEBULA_BURST,
   ZEN_GARDEN,
   TOWER_ASCENT,
+  CHROME_RIPPLE,
   AURORA_HILL,
   DOLPHIN_BAY,
   CHROME_ORBS,
@@ -42,4 +47,5 @@ export const SCENES: Scene[] = [
   CRYSTAL_GARDEN,
   OCEANSCRAPER,
   BUBBLE_MEADOW,
+  GREEN_CORE,
 ];

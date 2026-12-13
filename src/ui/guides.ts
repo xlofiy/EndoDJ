@@ -446,8 +446,8 @@ export const GUIDES: Guide[] = [
     figure: libraryFlowSvg,
     caption: 'How music moves through EndoDJ.',
     body: `<ul>
-      <li><b>Visuals</b> (top bar, or press <b>V</b>): Frutiger Aero 3D scenes (Bryce Valley, Chrome Plaza, Inside the
-        Computer, Eco City, Zen Tech Garden, Aurora Hill and more) that breathe with the bass and pulse on the beat.
+      <li><b>Visuals</b> (top bar, or press <b>V</b>): 23 Frutiger Aero 3D scenes (Bryce Valley, Blue Marble, Tower Ascent,
+        Dewdrop, Oceanscraper, Inside the Computer, Aurora Hill and more) that breathe with the bass and pulse on the beat.
         <b>Change with each song</b> crossfades to the next scene when a new song comes on air (or every 32 bars, or
         never); ◀ ▶ and the menu pick one yourself. They show where the
         scrolling waveforms are, with what is on A and B, the Automix countdown and the next queued tracks

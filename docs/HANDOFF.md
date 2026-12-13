@@ -141,6 +141,14 @@ FX → history → automix crossfade), with no console errors:
   `vizmath.ts` (tested; 30 s cooldown so a rocking crossfader does not flick scenes), driven from
   `visuals-panel.ts` by the loudest playing deck (channel fader × crossfader). All scenes were checked only in
   SwiftShader (software); the heaviest (Harmony Glass, Eco City) took ~150 ms per 640×360 frame there.
+- **Session 14b**: clipping pass with a 40-frame, 0–292 s sweep per scene (Bryce Valley camera over a wider lake
+  with terrain look-ahead; Chrome Orbs 60° apart at one speed, floor fog to sky; Crystal Garden above the crystals;
+  Bubble Meadow highlight shoulder). Bliss Hills removed (too close to Aurora Hill). 9 scenes without a horizon
+  from frutigeraeroarchive.org research (inspiration only, nothing bundled): Blue Marble, Nebula Burst, Glass
+  Eclipse, Chrome Ripple, Dewdrop, Green Core, Tower Ascent, Oceanscraper, Sliced Globe. The `SCENES` order
+  alternates composition and light/dark, since the auto-changer plays it in order. GLSL must stay ASCII
+  (some drivers reject other bytes even in comments). Known: in Calm mode the beat-phase scenes (Dolphin Bay,
+  Tower Ascent, Oceanscraper, Sliced Globe) ease less smoothly because the pulse is scaled ×0.3.
 - **Fixes**: BPM low-band ripple (40-60 Hz kicks could pull the tempo to 3/4); a track loaded while
   background analysis ran lost its beat grid; Web Audio low/high-pass Q is in dB.
 
