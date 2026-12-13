@@ -11,6 +11,9 @@ import { GLASS_ECLIPSE } from './glass-eclipse';
 import { HARMONY_GLASS } from './harmony-glass';
 import { INSIDE_COMPUTER } from './inside-computer';
 import { NEBULA_BURST } from './nebula-burst';
+import { OCEANSCRAPER } from './oceanscraper';
+import { SLICED_GLOBE } from './sliced-globe';
+import { TOWER_ASCENT } from './tower-ascent';
 import { UNDERWATER } from './underwater';
 import { ZEN_GARDEN } from './zen-garden';
 
@@ -26,14 +29,17 @@ export const SCENES: Scene[] = [
   BLUE_MARBLE,
   FLOATING_ISLANDS,
   INSIDE_COMPUTER,
+  SLICED_GLOBE,
   AQUA_WAVES,
   NEBULA_BURST,
   ZEN_GARDEN,
+  TOWER_ASCENT,
   AURORA_HILL,
   DOLPHIN_BAY,
   CHROME_ORBS,
   ECO_CITY,
   GLASS_ECLIPSE,
   CRYSTAL_GARDEN,
+  OCEANSCRAPER,
   BUBBLE_MEADOW,
 ];
