@@ -37,11 +37,11 @@ float fiMapI(vec3 p, vec2 cell, vec4 I, out float mat) {
   if (tree < d) { d = tree; mat = 1.0; }
   return min(d, edge);
 }
-float fiMap(vec3 p, out float mat) { vec2 cell = floor(p.xz / FI_CELL); return fiMapI(p, cell, fiIsland(cell), mat); }
-vec3 fiNormal(vec3 p) {
-  vec2 e = vec2(0.03, -0.03);
+/* forward differences from h0, the distance at p already known from the march: 3 taps, not 4.
+   A hit is 5+ units inside its cell, so the taps share the march's cell and island I. */
+vec3 fiNormal(vec3 p, vec2 cell, vec4 I, float h0) {
   float m;
-  return normalize(e.xyy * fiMap(p + e.xyy, m) + e.yyx * fiMap(p + e.yyx, m) + e.yxy * fiMap(p + e.yxy, m) + e.xxx * fiMap(p + e.xxx, m));
+  return normalize(vec3(fiMapI(p + vec3(0.03, 0.0, 0.0), cell, I, m), fiMapI(p + vec3(0.0, 0.03, 0.0), cell, I, m), fiMapI(p + vec3(0.0, 0.0, 0.03), cell, I, m)) - h0);
 }
 /* the sea of cloud far below */
 vec3 fiCloudSea(vec3 ro, vec3 rd, out float tc) {
@@ -65,28 +65,36 @@ void main() {
   vec3 haze = vec3(0.8, 0.92, 1.0);
 
   // --- islands: all of them lie in the slab y -18..12 ---
-  float d = 0.5, mat = 0.0;
+  float d = 0.5, mat = 0.0, h = 0.0;
   bool hit = false;
   float dEnd = min(140.0, rd.y > 0.0 ? (12.0 - ro.y) / rd.y : (-18.0 - ro.y) / rd.y);
   vec3 inv = 1.0 / (rd + vec3(1e-6));
-  // walk the cells; sphere-trace only inside an island's bounding box (noise margins included)
+  // walk the cells; sphere-trace only inside an island's bounding box (noise margins included).
+  // The island, its box and the cell exit are worked out once per cell, not once per step.
+  vec2 cell = vec2(-1e5);
+  vec4 I = vec4(0.0);
+  float tExit = 0.0, tA = 0.0, tB = 0.0;
   for (int i = 0; i < 64; i++) {
     if (d > dEnd) break;
     vec3 p = ro + rd * d;
-    vec2 cell = floor(p.xz / FI_CELL);
-    vec2 ex = (step(0.0, rd.xz) * FI_CELL - (p.xz - cell * FI_CELL)) * inv.xz;
-    float tExit = d + min(ex.x, ex.y) + 0.02;
-    vec4 I = fiIsland(cell);
-    float R = I.w;
-    vec3 t1 = (I.xyz - vec3(R + 1.6, 1.7 * R + 1.5, R + 1.6) - ro) * inv, t2 = (I.xyz + vec3(R + 1.6, 0.28 * R + 3.0, R + 1.6) - ro) * inv;
-    vec3 tn = min(t1, t2), tf = max(t1, t2);
-    float ta = max(max(tn.x, tn.y), tn.z), tb = min(min(tf.x, tf.y), tf.z);
-    if (R > 0.0 && ta < tb && tb > d && ta < tExit) {
-      if (d < ta) { d = ta; continue; }
-      float h = fiMapI(p, cell, I, mat);
+    vec2 c = floor(p.xz / FI_CELL);
+    if (c != cell) {
+      cell = c;
+      vec2 ex = ((cell + step(0.0, rd.xz)) * FI_CELL - ro.xz) * inv.xz;
+      tExit = min(ex.x, ex.y) + 0.02;
+      I = fiIsland(cell);
+      float R = I.w;
+      vec3 t1 = (I.xyz - vec3(R + 1.6, 1.7 * R + 1.5, R + 1.6) - ro) * inv, t2 = (I.xyz + vec3(R + 1.6, 0.28 * R + 3.0, R + 1.6) - ro) * inv;
+      vec3 tn = min(t1, t2), tf = max(t1, t2);
+      tA = max(max(tn.x, tn.y), tn.z); tB = min(min(tf.x, tf.y), tf.z);
+      if (R <= 0.0 || tA >= tB || tA >= tExit) tB = -1.0; // no island box in this cell
+    }
+    if (tB > d) {
+      if (d < tA) { d = tA; continue; }
+      h = fiMapI(p, cell, I, mat);
       if (h < 0.005 * d) { hit = true; break; }
       d += h * 0.9;
-    } else d = tExit;
+    } else d = max(d, tExit);
   }
   float tI = hit ? d : 1e9;
   vec3 col;
@@ -100,8 +108,7 @@ void main() {
     col = mix(col, haze, exp(-abs(rd.y) * 14.0) * 0.6); // bright horizon band
   } else {
     vec3 p = ro + rd * d;
-    vec3 n = fiNormal(p);
-    vec4 I = fiIsland(floor(p.xz / FI_CELL));
+    vec3 n = fiNormal(p, cell, I, h);
     vec3 lq = p - I.xyz;
     float dif = max(dot(n, sun), 0.0);
     float sky = 0.5 + 0.5 * n.y;
@@ -126,9 +133,11 @@ void main() {
   for (int j = 0; j < 4; j++) {
     for (int s = 0; s < 2; s++) {
       vec2 cell = vec2(s == 0 ? -1.0 : 0.0, c0.y + float(j));
-      // the sheet stays inside its cell: skip the cell when the ray crosses its z range outside its x range
-      vec2 xab = ro.x + rd.x * ((cell.y * FI_CELL + vec2(0.0, FI_CELL)) - ro.z) / rd.z;
-      if (max(xab.x, xab.y) < cell.x * FI_CELL || min(xab.x, xab.y) > cell.x * FI_CELL + FI_CELL) continue;
+      // skip the cell, before any hashing, when the ray misses the sheet's slab: from the island ranges below, the
+      // sheet stands at z 5.5..15 into its row, x -22.5..-3.5 (cell -1; mirrored for 0) even 100 units down
+      vec2 tz = ((cell.y * FI_CELL + vec2(5.5, 15.0)) - ro.z) / rd.z, xab = ro.x + rd.x * tz;
+      float xlo = s == 0 ? -22.5 : 3.5;
+      if (max(xab.x, xab.y) < xlo || min(xab.x, xab.y) > xlo + 19.0 || min(tz.x, tz.y) > tI) continue;
       vec4 I = fiIsland(cell);
       if (I.w <= 0.0) continue;
       // a sheet facing the camera, off the near rim, nudged toward the flight path
@@ -144,7 +153,8 @@ void main() {
       float streak = noise(vec2(dz * 2.5 + I.x, drop * 0.2 - t * (2.5 + uHigh * 2.0)));
       float a = smoothstep(w + drop * 0.04, w * 0.6, dz) * exp(-drop * 0.045) * (0.6 + 0.4 * streak);
       vec3 wc = mix(vec3(0.55, 0.88, 1.0), vec3(1.0), streak * (0.7 + 0.5 * uHigh));
-      wc += pow(streak, 6.0) * 0.7; // glints (steady)
+      float s3 = streak * streak * streak;
+      wc += s3 * s3 * 0.7; // glints (steady)
       col = mix(col, mix(wc, haze, 1.0 - exp(-tw * 0.008)), clamp(a, 0.0, 0.9));
     }
   }

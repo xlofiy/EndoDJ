@@ -29,7 +29,10 @@ vec3 ahAurora(vec3 ro, vec3 rd, int n) {
     float z2 = 95.0 + sn.z * 18.0 * sway + sn.w * 4.0;
     vec4 s2 = sn * dcs + cs * dsn; cs = cs * dcs - sn * dsn; sn = s2; // on to the next sheet
     float e1 = (p.y - z1) * 0.11, e2 = (p.y - z2) * 0.085;
-    float c1 = exp(-e1 * e1), c2 = exp(-e2 * e2) * 0.8;
+    // exp(-e * e) as (1 - e * e / 32) ^ 32 (within 2 / 255 here): 5 squarings cost less than an exp
+    vec2 g = max(1.0 - vec2(e1 * e1, e2 * e2) * (1.0 / 32.0), 0.0);
+    g *= g; g *= g; g *= g; g *= g; g *= g;
+    float c1 = g.x, c2 = g.y * 0.8;
     if (c1 + c2 < 0.004) continue; // between the curtains: skip the folds
     float rx = p.x * 0.35 + uTime * 0.3 + f, ri = floor(rx), rf = rx - ri; // 1D value noise, leaning a little up the sheets: 2 hashes, not 4
     float rn = mix(hash(vec2(ri, 0.5)), hash(vec2(ri + 1.0, 0.5)), rf * rf * (3.0 - 2.0 * rf));
@@ -67,11 +70,15 @@ void main() {
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   float d = 0.5;
   bool hit = false;
+  // the ground's slope stays under 0.5, so the height above it shrinks by at most k per unit of ray:
+  // h / k is a safe step, and a ray climbing faster than any slope (k <= 0) never meets the hills
+  float k = 0.5 * length(rd.xz) - rd.y;
   for (int i = 0; i < 64; i++) {
+    if (k <= 0.0) break;
     vec3 p = ro + rd * d;
     float h = p.y - ahGround(p.xz);
     if (h < 0.003 * d) { hit = true; break; }
-    d += max(0.08, h * 0.6) + d * 0.008;
+    d += max(0.08, h / k) + d * 0.008;
     if (d > 260.0 || d > tW || (rd.y > 0.0 && p.y > 10.5)) break; // the hills top out below 10
   }
   if (hit && d < tW) {
@@ -100,6 +107,6 @@ void main() {
   }
   col *= 1.0 + 0.02 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide
   col = 1.0 - exp(-col * 1.4);
-  gl_FragColor = vec4(pow(col, vec3(0.95)), 1.0);
+  gl_FragColor = vec4(col * (1.13379 + col * (-0.25481 + col * 0.12305)), 1.0); // pow(col, 0.95) within 0.6 / 255: pow costs a log and an exp per channel
 }
 ` };

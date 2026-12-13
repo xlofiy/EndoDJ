@@ -25,10 +25,15 @@ vec3 mpNormal(vec2 p) {
 }
 vec3 mpSphereC() { return vec3(0.0, 6.5 + 0.6 * sin(uTime * 0.4) + 0.5 * uBass, 0.0); }
 vec3 mpSky(vec3 rd) {
-  vec3 col = mix(vec3(0.86, 0.95, 0.98), vec3(0.08, 0.52, 0.82), pow(max(rd.y, 0.0), 0.5));
+  // powers by multiplying: pow() costs a log and an exp
+  vec3 col = mix(vec3(0.86, 0.95, 0.98), vec3(0.08, 0.52, 0.82), sqrt(max(rd.y, 0.0)));
   float s = max(dot(rd, mpSun()), 0.0);
-  col += vec3(1.0, 0.75, 0.45) * pow(1.0 - max(rd.y, 0.0), 8.0) * 0.15; // warm desert horizon
-  col += vec3(1.0, 0.9, 0.7) * (pow(s, 700.0) * 5.0 + pow(s, 30.0) * 0.3 + pow(s, 4.0) * 0.12);
+  float hz = 1.0 - max(rd.y, 0.0); hz *= hz; hz *= hz;
+  col += vec3(1.0, 0.75, 0.45) * hz * hz * 0.15; // warm desert horizon
+  float s2 = s * s, s4 = s2 * s2, s8 = s4 * s4, s16 = s8 * s8, s32 = s16 * s16; // ^700 = ^512 ^128 ^32 ^16 ^8 ^4
+  float s128 = s32 * s32; s128 *= s128;
+  float s512 = s128 * s128; s512 *= s512;
+  col += vec3(1.0, 0.9, 0.7) * (s512 * s128 * s32 * s16 * s8 * s4 * 5.0 + s16 * s8 * s4 * s2 * 0.3 + s4 * 0.12);
   if (rd.y > 0.02) {
     vec2 p = rd.xz / rd.y;
     float c = smoothstep(0.55, 0.8, mpFbm3(p * 0.9 + vec2(uTime * 0.01, 2.0)));
@@ -55,7 +60,9 @@ vec3 mpChrome(vec3 p, vec3 rd) {
   vec3 n = normalize(p - mpSphereC());
   vec3 r = reflect(rd, n);
   vec3 col = mpGroundFake(p, r) * vec3(0.92, 0.95, 1.0);
-  return col + vec3(1.0, 0.95, 0.85) * pow(max(dot(r, mpSun()), 0.0), 200.0) * 2.0;
+  float g = max(dot(r, mpSun()), 0.0), g8 = g * g; g8 *= g8; g8 *= g8; // ^200 = ^128 ^64 ^8
+  float g64 = g8 * g8; g64 *= g64; g64 *= g64;
+  return col + vec3(1.0, 0.95, 0.85) * g64 * g64 * g64 * g8 * 2.0;
 }
 vec3 mpMesa(vec3 p) {
   vec3 n = mpNormal(p.xz);
@@ -82,7 +89,8 @@ vec3 mpFloor(vec3 p, vec3 rd) {
     vec3 refl = ts > 0.0 ? mpChrome(p + rr * ts, rr) : mpSky(rr);
     float depth = smoothstep(MP_POOL, MP_POOL * 0.3, r);
     vec3 body = mix(vec3(0.35, 0.9, 0.85), vec3(0.04, 0.5, 0.66), depth);
-    float fres = ts > 0.0 ? 0.85 : 0.1 + 0.6 * pow(1.0 - max(-rd.y, 0.0), 5.0); // the sphere's mirror image stays crisp
+    float f1 = 1.0 - max(-rd.y, 0.0), f2 = f1 * f1;
+    float fres = ts > 0.0 ? 0.85 : 0.1 + 0.6 * f2 * f2 * f1; // the sphere's mirror image stays crisp
     return mix(body * (1.0 - 0.35 * occ), refl, fres);
   }
   vec3 col = mix(vec3(0.94, 0.76, 0.54), vec3(0.88, 0.66, 0.45), noise(p.xz * 0.2));
@@ -101,7 +109,7 @@ void main() {
   vec3 ro = vec3(sin(a) * D, mix(3.0, 5.5, k), cos(a) * D);
   mat3 cam = lookAt(ro, vec3(0.0, mix(2.5, 5.0, k), 0.0)); // up close the lens tips down to catch the sphere in the pool
   vec3 rd = cam * normalize(vec3(q.x + 0.22, q.y, focal)); // lens shift: the sphere sits left of centre
-  vec3 col = mpSky(rd);
+  vec3 col;
   float tHit = 1e9;
   // mesas: march from where the ray leaves the open floor
   float b = dot(ro.xz, rd.xz), rr = dot(rd.xz, rd.xz), c = dot(ro.xz, ro.xz) - MP_FLAT * MP_FLAT;
@@ -137,9 +145,10 @@ void main() {
   } else if (tFloor < 1e8) {
     col = mpFloor(ro + rd * tFloor, rd);
     tHit = tFloor;
-  }
+  } else col = mpSky(rd);
   if (tHit < 1e8) col = mix(col, vec3(0.84, 0.88, 0.92), 1.0 - exp(-tHit * 0.0012)); // dry desert haze
   col *= 1.0 + 0.03 * uPulse;
-  gl_FragColor = vec4(pow(clamp(col, 0.0, 1.5), vec3(0.92)), 1.0);
+  col = clamp(col, 0.0, 1.5);
+  gl_FragColor = vec4(col * (1.22186 + col * (-0.42822 + col * 0.20992)), 1.0); // pow(col, 0.92) within 1 / 255: no log and exp per channel
 }
 ` };

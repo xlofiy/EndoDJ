@@ -124,12 +124,14 @@ vec3 ecShade(vec3 p, vec3 rd, vec4 h, vec3 n, bool cheap) {
   vec3 sun = ecToL(sunDir());
   float dif = max(dot(n, sun), 0.0);
   vec3 r = reflect(rd, n);
-  float spec = pow(max(dot(r, sun), 0.0), 60.0);
+  float s1 = max(dot(r, sun), 0.0), s4 = s1 * s1; s4 *= s4;
+  float s16 = s4 * s4; s16 *= s16;
+  float spec = s16 * s16 * s16 * s4 * s4 * s4; // ^60 by multiplying: pow() costs a log and an exp
   float amb = 0.35 + 0.25 * n.y;
   vec3 col;
   if (h.y < 1.5) {
     // glass: sky reflection over teal glass, floor lines, softly glowing windows
-    float fres = pow(1.0 - max(dot(-rd, n), 0.0), 3.0);
+    float fr = 1.0 - max(dot(-rd, n), 0.0), fres = fr * fr * fr;
     vec3 env = cheap ? mix(ecHaze, vec3(0.2, 0.55, 0.9), max(r.y, 0.0)) : ecSkyL(p, r);
     vec3 glass = vec3(0.05, 0.42, 0.58) * (amb + 0.6 * dif);
     float fl = fract(h.w * 1.1);
@@ -179,7 +181,7 @@ void main() {
     vec2 w = p.xz * vec2(0.8, 1.6) + vec2(0.0, uTime * 0.4);
     vec3 n = normalize(vec3((noise(w) - 0.5) * 0.02 * (1.0 + uHigh), 1.0, (noise(w + 5.1) - 0.5) * 0.03 * (1.0 + uHigh)));
     vec3 r = reflect(rd, n);
-    float fres = 0.15 + 0.85 * pow(1.0 - max(-rd.y, 0.0), 5.0);
+    float f1 = 1.0 - max(-rd.y, 0.0), f2 = f1 * f1, fres = 0.15 + 0.85 * f2 * f2 * f1;
     vec3 refl;
     vec4 hr = ecMarch(p, r, 120.0, 28);
     if (hr.x > 0.0) {
@@ -188,7 +190,10 @@ void main() {
     } else refl = ecSkyL(roW, r);
     col = mix(vec3(0.0, 0.33, 0.42), refl, fres);
     vec3 sunL = ecToL(sunDir());
-    col += vec3(1.0, 0.95, 0.85) * pow(max(dot(r, sunL), 0.0), 300.0) * 2.0;
+    float g = max(dot(r, sunL), 0.0), g4 = g * g; g4 *= g4; // ^300 = ^256 ^32 ^8 ^4
+    float g8 = g4 * g4, g32 = g8 * g8; g32 *= g32;
+    float g256 = g32 * g32; g256 *= g256; g256 *= g256;
+    col += vec3(1.0, 0.95, 0.85) * g256 * g32 * g8 * g4 * 2.0;
     col = mix(col, ecHaze, 1.0 - exp(-tW * 0.005));
   } else {
     col = ecSkyL(roW, rd);

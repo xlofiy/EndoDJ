@@ -31,7 +31,8 @@ float reefCaustic(vec2 p) {
   float t = uTime * 0.6;
   float a = noise(p * 1.1 + vec2(t, t * 0.7));
   float b = noise(p * 1.3 + vec2(-t * 0.8, t * 0.5) + 4.0);
-  return pow(1.0 - abs(a - b), 10.0);
+  float c = 1.0 - abs(a - b), c2 = c * c, c4 = c2 * c2;
+  return c4 * c4 * c2; // ^10 by multiplying: pow() costs a log and an exp
 }
 vec3 reefWater(vec3 rd) {
   return mix(vec3(0.0, 0.2, 0.42), vec3(0.15, 0.78, 0.9), smoothstep(-0.6, 0.9, rd.y));
@@ -92,6 +93,10 @@ void main() {
     c.y = 2.6 + school * 1.8 + k * 1.4 + sin(t * 1.3 + fi) * 0.25;
     c.z = ro.z + 9.0 + school * 4.0 + hash(vec2(fi, 5.0)) * 3.0;
     float s = school < 0.5 ? 0.85 : 1.05;
+    // body and tail both fit in a sphere of radius 0.75 s + 0.11 round c: a ray that misses it skips both ellipsoids
+    vec3 oc = ro - c;
+    float bs = dot(oc, rd), rs = 0.75 * s + 0.11;
+    if (bs * bs - dot(oc, oc) + rs * rs < 0.0) continue;
     vec3 rb = vec3(0.55, 0.32, 0.13) * s;
     float tb = reefEll(ro, rd, c, rb);
     vec3 tc = c - vec3(dir * 0.62 * s, 0.0, sin(t * 9.0 + fi) * 0.07), rt = vec3(0.12, 0.28, 0.035) * s;
@@ -126,12 +131,17 @@ void main() {
   }
   vec2 bseed = vec2(uBeat, 9.0);
   vec3 bo = vec3(ro.x + (hash(bseed) - 0.5) * 5.0, 0.6, ro.z + 6.0 + hash(bseed + 1.0) * 4.0);
+  // the burst stays in a box round bo (x, z +-0.6, rising 5.5 ph, radius < 0.19): rays that miss it skip its 16 hashes
+  vec3 bu1 = (bo - vec3(0.8, 0.2, 0.8) - ro) * bm, bu2 = (bo + vec3(0.8, 0.2 + ph * 5.5, 0.8) - ro) * bm;
+  vec3 btn = min(bu1, bu2), btf = max(bu1, bu2);
+  bool burst = uPulse >= 0.001 && max(max(btn.x, btn.y), btn.z) < min(min(btf.x, btf.y), btf.z);
   for (int j = 0; j < 4; j++) {
+    if (!burst) break;
     float fj = float(j);
     vec2 hj = vec2(fj, uBeat);
     vec3 bc = bo + vec3((hash(hj) - 0.5) * 1.2, ph * (2.5 + hash(hj + 4.0) * 3.0), (hash(hj + 8.0) - 0.5) * 1.2);
     float r = 0.07 + 0.12 * hash(hj + 2.0) * (1.0 - 0.4 * ph);
-    float tb = reefSphere(ro, rd, bc, r * step(0.001, uPulse));
+    float tb = reefSphere(ro, rd, bc, r);
     if (tb < tB) { tB = tb; cB = bc; rB = r; }
   }
 
@@ -186,12 +196,14 @@ void main() {
   float acc = 0.0;
   float tMax = min(tO, 30.0);
   float jit = 0.5;
+  float ea = exp(-0.02 * tMax), es = sqrt(ea); // exp(-0.06 sd) stepped per sample: one exp, not three
   for (int i = 0; i < 3; i++) { // 3 samples: each is a smooth layer of shafts, together they read as volume
     float sd = (float(i) + jit) / 3.0 * tMax;
     vec3 p = ro + rd * sd;
     vec2 ps = p.xz + L.xz / L.y * (REEF_SURF - p.y);
     float sh = noise(vec2(ps.x * 0.45 + ps.y * 0.15, ps.y * 0.12 + t * 0.15));
-    acc += smoothstep(0.4, 0.95, sh) * exp(-sd * 0.06) * (0.4 + p.y / REEF_SURF);
+    acc += smoothstep(0.4, 0.95, sh) * es * (0.4 + p.y / REEF_SURF);
+    es *= ea;
   }
   col += vec3(0.65, 0.95, 1.0) * acc / 3.0 * tMax * 0.075 * (0.3 + 0.75 * uBass);
 
@@ -209,7 +221,9 @@ void main() {
   }
 
   // surface brightness bloom toward the top
-  col += vec3(0.5, 0.9, 1.0) * pow(max(rd.y, 0.0), 2.0) * 0.25; // steady: no beat on the light
-  gl_FragColor = vec4(pow(clamp(col, 0.0, 1.5), vec3(0.95)), 1.0);
+  float up = max(rd.y, 0.0);
+  col += vec3(0.5, 0.9, 1.0) * up * up * 0.25; // steady: no beat on the light
+  col = clamp(col, 0.0, 1.5);
+  gl_FragColor = vec4(col * (1.13379 + col * (-0.25481 + col * 0.12305)), 1.0); // pow(col, 0.95) within 0.6 / 255: no log and exp per channel
 }
 ` };

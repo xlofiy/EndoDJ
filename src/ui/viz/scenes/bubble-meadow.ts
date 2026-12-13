@@ -5,9 +5,19 @@ float bmSw; // a slow swell, half a beat wide, from the beat phase (continuous, 
 float bmHill(vec2 p) {
   return 1.1 * sin(p.x * 0.09 + 0.5) * sin(p.y * 0.07) + 2.2 * sin(p.x * 0.031 - 1.0) + (0.5 * noise(p * 0.05) + 0.25 * noise(p * 0.1015 + vec2(1.7, 9.2))) * 2.6 - 1.22; // fbm octaves 1-2: the rest (< 0.57) folded into the offset
 }
+/* d noise / dp, analytic (noise() is smoothstep-blended value noise) */
+vec2 bmNoiseD(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), k = a - b - c + hash(i + vec2(1.0, 1.0));
+  return 6.0 * f * (1.0 - f) * vec2(b - a + k * u.y, c - a + k * u.x);
+}
 vec3 bmGround(vec3 p, float d) {
-  float e = 0.25, h0 = bmHill(p.xz); // forward differences: 3 samples, not 4
-  vec3 n = normalize(vec3(h0 - bmHill(p.xz + vec2(e, 0.0)), e, h0 - bmHill(p.xz + vec2(0.0, e))));
+  // bmHill's slope, analytic: 2 noise gradients instead of 3 more hill samples
+  vec2 x = p.xz;
+  vec2 g = 1.1 * vec2(0.09 * cos(x.x * 0.09 + 0.5) * sin(x.y * 0.07), 0.07 * sin(x.x * 0.09 + 0.5) * cos(x.y * 0.07))
+         + vec2(2.2 * 0.031 * cos(x.x * 0.031 - 1.0), 0.0)
+         + 2.6 * (0.025 * bmNoiseD(x * 0.05) + 0.25 * 0.1015 * bmNoiseD(x * 0.1015 + vec2(1.7, 9.2)));
+  vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
   float wind = noise(p.xz * vec2(1.5, 0.6) + vec2(uTime * (0.8 + uHigh * 2.0), 0.0)) * 0.25; // grass waves in the wind
   vec3 grass = mix(vec3(0.25, 0.65, 0.21), vec3(0.61, 0.88, 0.36), smoothstep(0.25, 0.75, fbm3(p.xz * 0.35) + 0.047) * 0.7 + wind);
   // daisies and buttercups up close
