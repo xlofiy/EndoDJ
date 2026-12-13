@@ -446,7 +446,7 @@ export const GUIDES: Guide[] = [
     figure: libraryFlowSvg,
     caption: 'How music moves through EndoDJ.',
     body: `<ul>
-      <li><b>Visuals</b> (top bar, or press <b>V</b>): 29 Frutiger Aero 3D scenes (Bryce Valley, Alpine Mirror, Primitive Shore, Cloud Sea,
+      <li><b>Visuals</b> (top bar, or press <b>V</b>): 33 Frutiger Aero 3D scenes, including 3 hyperpop ones and Aero Home (Bryce Valley, Alpine Mirror, Primitive Shore, Cloud Sea,
         Glass Canyon, Archipelago, Dewdrop, Inside the Computer and more) that breathe gently with the bass and the beat.
         <b>Change with each song</b> crossfades to the next scene when a new song comes on air (or every 32 bars, or
         never); ◀ ▶ and the menu pick one yourself. They show where the

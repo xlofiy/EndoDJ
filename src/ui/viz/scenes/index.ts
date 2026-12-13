@@ -5,6 +5,8 @@ import { ARCHIPELAGO } from './archipelago';
 import { AURORA_HILL } from './aurora-hill';
 import { BLUE_MARBLE } from './blue-marble';
 import { BUBBLE_MEADOW } from './bubble-meadow';
+import { AERO_HOME } from './aero-home';
+import { CANDY_CHROME } from './candy-chrome';
 import { CHROME_CHECKER } from './chrome-checker';
 import { CHROME_RIPPLE } from './chrome-ripple';
 import { CLOUD_SEA } from './cloud-sea';
@@ -14,7 +16,9 @@ import { ECO_CITY } from './eco-city';
 import { FLOATING_ISLANDS } from './floating-islands';
 import { GLASS_CANYON } from './glass-canyon';
 import { GLASS_ECLIPSE } from './glass-eclipse';
+import { GLITTER_WINGS } from './glitter-wings';
 import { GREEN_CORE } from './green-core';
+import { HEART_TUNNEL } from './heart-tunnel';
 import { HARMONY_GLASS } from './harmony-glass';
 import { INSIDE_COMPUTER } from './inside-computer';
 import { MESA_POOL } from './mesa-pool';
@@ -45,14 +49,17 @@ export const SCENES: Scene[] = [
   NEBULA_BURST,
   MESA_POOL,
   CHROME_CHECKER,
+  HEART_TUNNEL,
   AQUA_WAVES,
   TOWER_ASCENT,
   CLOUD_SEA,
   CHROME_RIPPLE,
+  CANDY_CHROME,
   ZEN_GARDEN,
   GLASS_ECLIPSE,
   GLASS_CANYON,
   DOLPHIN_BAY,
+  GLITTER_WINGS,
   AURORA_HILL,
   CHROME_ORBS,
   ECO_CITY,
@@ -60,4 +67,5 @@ export const SCENES: Scene[] = [
   OCEANSCRAPER,
   BUBBLE_MEADOW,
   GREEN_CORE,
+  AERO_HOME,
 ];
