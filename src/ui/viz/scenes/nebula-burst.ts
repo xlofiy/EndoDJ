@@ -36,11 +36,11 @@ void main() {
   float s2 = noise(cd * 12.0 + vec2(-t * 0.06, t * 0.05) + 7.0);
   float s3 = noise(cd * 26.0 + vec2(t * 0.05, t * 0.02) + 3.0);
   float lenVar = 0.55 + 0.9 * noise(cd * 6.0 + 11.0);
-  float len = (0.3 + 0.45 * uBass + 0.15 * uPulse) * lenVar;
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
+  float len = (0.3 + 0.45 * uBass + 0.08 * (0.5 + 0.5 * cos(6.2832 * ph))) * lenVar; // the fan breathes smoothly with the beat
   float fan = mix(0.22, 1.0, smoothstep(-0.6, 0.35, dir.y));      // mostly upward, some light falls below: no flat edge
   float radial = (1.0 - exp(-r * 14.0)) * exp(-r / len);
   float streak = (s1 * s1 * 1.0 + pow(s2, 3.0) * 0.7 + pow(s3, 6.0) * 0.35) * radial * fan;
-  streak *= 1.0 + 0.9 * uPulse;
   // mid swings part of the fan from magenta toward blue
   float swing = smoothstep(0.15, 0.95, uMid) * smoothstep(0.2, 0.8, noise(cd * 2.0 + t * 0.03));
   vec3 hueA = mix(vec3(0.78, 0.3, 0.7), vec3(0.18, 0.48, 1.0), swing);
@@ -49,7 +49,8 @@ void main() {
   col += sc * streak * 1.35;
   // soft glow under the fan and a hot core
   col += vec3(0.68, 0.33, 0.67) * exp(-r * 3.0) * fan * (0.25 + 0.25 * uBass);
-  col += vec3(1.0, 0.85, 0.97) * (exp(-r * 22.0) * (0.6 + 0.6 * uPulse) + exp(-r * r * 4000.0) * 0.8);
+  col += vec3(1.0, 0.85, 0.97) * (exp(-r * 22.0) * 0.75 + // steady: the core never pulses
+                                   exp(-r * r * 4000.0) * 0.8);
 
   // stars streaming outward from the burst point: 3 zooming hashed layers, faded in and out
   for (int i = 0; i < 3; i++) {
@@ -71,11 +72,6 @@ void main() {
   vec2 fc = floor(p * 160.0);
   float fh = hash(fc + 5.0);
   col += vec3(0.9, 0.88, 1.0) * step(0.985, fh) * smoothstep(0.35, 0.0, length(fract(p * 160.0) - 0.5)) * (0.5 + 0.4 * sin(t * 3.0 + fh * 90.0) * uHigh);
-
-  // the beat: a thin shock ring races out of the burst point and fades
-  float R = 0.03 + (1.0 - uPulse) * 1.15;
-  float e1 = (r - R) / 0.006, e2 = (r - R) / 0.05;
-  col += vec3(1.0, 0.85, 0.98) * (exp(-e1 * e1) * 0.9 + exp(-e2 * e2) * 0.18) * uPulse * uPulse;
 
   float m = max(max(col.r, col.g), col.b);
   if (m > 0.85) col *= (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m; // roll off highlights, keep the hue

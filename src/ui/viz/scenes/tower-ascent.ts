@@ -63,7 +63,7 @@ void main() {
   vec3 ro = vec3(0.0, camY, 0.0);                   // always on the axis
   vec3 fwd = vec3(cos(pitch) * cos(yaw), sin(pitch), cos(pitch) * sin(yaw));
   mat3 cam = lookAt(ro, ro + fwd);
-  float focal = 0.78 * (1.0 - 0.04 * uPulse);       // a small lens punch on the beat
+  const float focal = 0.78;                         // steady: no lens punch on the beat
   vec3 rd = cam * normalize(vec3(q, focal));
 
   // --- towers: 4 kinds, each in 4 rotated copies; all keep out of the clear cylinder ---
@@ -114,14 +114,6 @@ void main() {
     col = mix(vec3(0.85, 0.89, 0.95), env, fres) * (0.75 + 0.35 * smoothstep(-0.6, 0.6, n.y));
     col += vec3(0.8, 0.95, 1.0) * pow(1.0 - abs(dot(rd, n)), 4.0) * 0.5; // glossy rim
     col += vec3(1.0) * pow(max(dot(r, taSun()), 0.0), 80.0) * (1.5 + 2.0 * uHigh);
-    // the next hoop above takes the beat: a light runs round it from both sides
-    float ph = clamp(-log(max(uPulse, 0.002)) / 5.0, 0.0, 1.0);
-    float kNext = floor(camY / TA_HOOP) + 1.0;          // hoops sit at whole multiples of the spacing
-    float isNext = step(abs(yC / TA_HOOP - kNext), 0.5);
-    float a = abs(atan(rr.y, rr.x) - atan(fwd.z, fwd.x) + 3.14159);
-    a = abs(mod(a, 6.28318) - 3.14159);              // angle from the point nearest the view
-    col += vec3(0.55, 0.95, 1.0) * isNext * step(0.002, uPulse) * smoothstep(0.5, 0.0, abs(a - ph * 3.14159)) * 1.6;
-    col += vec3(0.4, 0.8, 1.0) * isNext * uPulse * 0.35;
   } else if (tT < 1e8) {
     // glass curtain wall
     vec3 p = ro + rd * tT;
@@ -162,9 +154,9 @@ void main() {
   float r = length(dv), ang = atan(dv.y, dv.x);
   float spokes = pow(0.5 + 0.5 * cos(ang * 6.0 + 0.3), 18.0) + 0.7 * pow(0.5 + 0.5 * cos(ang * 5.0 + 1.9 + uTime * 0.05), 30.0);
   spokes += 0.35 * pow(0.5 + 0.5 * cos(ang * 17.0 + 0.7), 6.0);
-  float reach = 0.55 + 0.45 * uBass + 0.25 * uPulse;
+  float reach = 0.55 + 0.45 * uBass;
   float open = tHit > 1e8 ? 1.0 : 0.55;              // the flare is brightest in open sky
-  col += vec3(0.9, 0.95, 1.0) * spokes * exp(-r / reach * 2.6) * (0.45 + 0.35 * uPulse) * open;
+  col += vec3(0.9, 0.95, 1.0) * spokes * exp(-r / reach * 2.6) * 0.55 * open; // steady: the sun never pulses
   col += vec3(0.85, 0.92, 1.0) * exp(-r * r * 14.0) * (0.25 + 0.3 * uBass);
   col += vec3(1.0) * smoothstep(0.05, 0.0, r) * 1.2;
   // a thin rainbow ring and three ghosts toward the frame centre

@@ -16,7 +16,7 @@ vec3 sgBurst(vec3 dir) {
   vec3 col = mix(vec3(0.97, 0.99, 1.0), vec3(0.52, 0.75, 0.92), smoothstep(0.0, 0.7, r));
   col = mix(col, vec3(0.27, 0.56, 0.86), smoothstep(0.7, 1.3, r) * 0.6);
   col += vec3(0.9, 0.96, 1.0) * smoothstep(0.45, 0.85, st) * (0.2 + 0.2 * uMid + 0.2 * uBass) * smoothstep(0.1, 0.5, r);
-  col += vec3(1.0) * exp(-r * r * 16.0) * (0.15 + 0.7 * uPulse);  // white flash at the core on the beat
+  col += vec3(1.0) * exp(-r * r * 16.0) * 0.25;  // steady white core: a light that flashes on the beat looks wrong
   return col;
 }
 /* glossy studio reflections: the burst plus two soft-box highlights that follow the camera */
@@ -69,9 +69,10 @@ void main() {
   vec3 rd = sgCam * normalize(vec3(q, SG_FOCAL));
 
   float gap = 0.03 + 0.12 * clamp(uBass, 0.0, 1.0);       // per-slice offset: at most 0.6 in total
-  // beat turn: a step each beat, alternate slices in opposite directions, eased over ~0.3 s
-  float ease = smoothstep(0.0, 0.8, 1.0 - uPulse);
-  float turn = (floor(uBeat) - 1.0 + ease) * 0.55;
+  // beat turn: a step each beat, alternate slices in opposite directions, eased over 0.6 of a beat
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
+  float bc = uBeat + ph;                               // a continuous beat clock
+  float turn = (floor(bc) - 1.0 + smoothstep(0.0, 0.6, fract(bc))) * 0.55;
 
   vec3 acc = vec3(0.0), T = vec3(1.0);
   float tFirst = 1e9; vec3 nFirst = vec3(0.0);
@@ -139,7 +140,7 @@ void main() {
         if (topIn + topOut > 0.5) {
           vec3 pt = o + rd * (topIn > 0.5 ? tw.x : tw.y);
           float rr = length(pt.xz) + 1e-3;
-          float A = 0.002 + 0.005 * uMid + 0.004 * uPulse;
+          float A = 0.002 + 0.005 * uMid + 0.003 * (0.5 + 0.5 * cos(6.2832 * ph));
           float dh = A * 34.0 * cos(rr * 34.0 - t * 5.0) * exp(-rr * 1.2);
           vec3 wn = normalize(vec3(-pt.x / rr * dh, 1.0, -pt.z / rr * dh));
           float rib;

@@ -32,7 +32,7 @@ vec3 zgSky(vec3 rd) {
   vec3 col = mix(vec3(0.96, 0.96, 0.95), vec3(0.81, 0.91, 0.88), smoothstep(0.0, 0.25, y));
   col = mix(col, vec3(0.5, 0.72, 0.66), smoothstep(0.25, 0.9, y));
   float s = max(dot(rd, zgSun()), 0.0);
-  col += vec3(1.0, 0.98, 0.92) * (pow(s, 300.0) * 2.0 + pow(s, 8.0) * 0.2 * (1.0 + 0.5 * uPulse));
+  col += vec3(1.0, 0.98, 0.92) * (pow(s, 300.0) * 2.0 + pow(s, 8.0) * 0.25); // steady: the sun never pulses
   return col;
 }
 bool zgInPool(vec2 p) { return p.x > ZG_POOL.x && p.x < ZG_POOL.z && p.y > ZG_POOL.y && p.y < ZG_POOL.w; }
@@ -88,7 +88,7 @@ vec3 zgMono(vec3 p, vec3 rd, vec3 n) {
   float fres = 0.12 + 0.88 * pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
   vec3 lp = p - ZG_MONO_C;
   vec3 inner = mix(vec3(0.05, 0.22, 0.2), vec3(0.2, 0.5, 0.45), smoothstep(-3.4, 3.4, lp.y)); // smoky green glass
-  float core = exp(-abs(lp.x) * 6.0) * (0.15 + 0.5 * uBass + 0.3 * uPulse) * step(0.5, abs(n.z)); // a light seam inside
+  float core = exp(-abs(lp.x) * 6.0) * (0.2 + 0.5 * uBass) * step(0.5, abs(n.z)); // a light seam inside
   vec3 env = zgSky(r);
   if (r.y < 0.0) env = vec3(0.85, 0.87, 0.85); // the white floor in the reflection
   float sheen = smoothstep(0.05, 0.0, abs(lp.x + lp.y * 0.18 - 0.25 + 0.4 * sin(uTime * 0.2)) - 0.06); // sliding glass sheen
@@ -132,12 +132,12 @@ void main() {
     vec2 c = vec2(0.0, 6.5);
     vec2 dv = p.xz - c;
     float r = length(dv);
-    float age = 1.0 - uPulse;
+    float age = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // beat phase, unclamped: Calm's x0.3 pulse only shifts it
     float h = 0.0;
     for (int k = 0; k < 3; k++) {
-      float rr = (age + float(k)) * 2.2;
-      float x = r - rr;
-      h += cos(x * 9.0) * exp(-x * x * 6.0) * exp(-float(k) * 0.9 - age * 0.6) * (0.5 + 0.6 * uBass);
+      float ak = age + float(k);                     // ring k is as old as ring k - 1 a beat later: no jump on the beat
+      float x = r - ak * 2.2;
+      h += cos(x * 9.0) * exp(-x * x * 6.0) * exp(-ak * 0.75) * smoothstep(3.3, 2.0, ak) * (0.5 + 0.6 * uBass);
     }
     vec2 slope = dv / max(r, 1e-3) * h * 0.22 + (vec2(noise(p.xz * 1.5 + uTime * 0.2), noise(p.xz * 1.5 - uTime * 0.2)) - 0.5) * 0.015;
     vec3 wn = normalize(vec3(slope.x, 1.0, slope.y));
@@ -153,7 +153,6 @@ void main() {
     float fres = 0.06 + 0.3 * pow(1.0 - max(-rd.y, 0.0), 5.0);
     col = mix(col, zgShade(p + vec3(0.0, 0.001, 0.0), reflect(rd, vec3(0.0, 1.0, 0.0))), fres);
   } else col = zgShade(ro, rd);
-  col *= 1.0 + 0.05 * uPulse;
   gl_FragColor = vec4(pow(col, vec3(1.05)), 1.0);
 }
 ` };

@@ -27,7 +27,8 @@ void main() {
   mat3 cam = lookAt(ro, vec3(0.0));
   vec2 C = vec2(0.6, -0.42);             // where the sphere centre lands on screen (off-axis lens)
   vec3 rd = normalize(cam * vec3(p - C, 1.9));
-  float R = 1.0 + 0.03 * clamp(uBass * 0.6 + uPulse * 0.4, 0.0, 1.0);
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
+  float R = 1.0 + 0.03 * clamp(uBass * 0.6 + 0.4 * (0.5 + 0.5 * cos(6.2832 * ph)), 0.0, 1.0); // a smooth breath that peaks on the beat
   vec3 Lb = normalize(vec3(-0.4, 0.5, -1.0));   // the eclipsed light, behind the sphere, upper left
   vec2 v = p - C;
   float rr = length(v);
@@ -36,8 +37,6 @@ void main() {
   float da = ang - ang0;
   da = mod(da + 3.14159265, 6.2831853) - 3.14159265;
   float facing = max(cos(da), 0.0);
-  float fe = (da + 0.9 - (1.0 - uPulse) * 1.8) / 0.14;
-  float flare = exp(-fe * fe) * uPulse; // sweeps along the rim on the beat
 
   // backdrop: graphite gradient, brighter toward the light, faint brushed lines
   vec3 col = mix(vec3(0.075, 0.09, 0.118), vec3(0.2, 0.23, 0.29), smoothstep(-0.7, 0.6, p.y - p.x * 0.35));
@@ -49,7 +48,7 @@ void main() {
   float sh = pow(noise(vd * 5.0 + vec2(t * 0.05, 0.0)), 2.0) * 0.9 + pow(noise(vd * 14.0 + vec2(4.0, -t * 0.04)), 3.0) * 0.5;
   float slen = 0.35 + 0.65 * uBass;
   float shaft = sh * pow(facing, 2.5) * exp(-max(rr - 0.7, 0.0) / slen) * smoothstep(0.6, 0.75, rr);
-  col += vec3(0.72, 0.78, 0.86) * shaft * (0.55 + 0.5 * uPulse);
+  col += vec3(0.72, 0.78, 0.86) * shaft * 0.65; // steady: the eclipsed light never pulses
 
   float b = dot(ro, rd);
   float tc = -b;
@@ -83,12 +82,12 @@ void main() {
     col += vec3(1.0) * pow(max(dot(rf, normalize(vec3(0.55, 0.75, 0.45))), 0.0), 300.0) * 1.5;
     // backlit crescent just inside the limb
     float limb = pow(1.0 - vn, 7.0);
-    col += vec3(0.85, 0.95, 1.0) * limb * pow(facing, 3.0) * (1.4 + 2.5 * flare) * coronaGain;
+    col += vec3(0.85, 0.95, 1.0) * limb * pow(facing, 3.0) * 1.4 * coronaGain;
     col += vec3(0.62, 0.9, 1.0) * pow(1.0 - vn, 3.0) * 0.12;
   } else if (tc > 0.0) {
     // corona outside the limb: thin and hot on the light side, a faint cyan halo all round
     float e = dmin - R;
-    col += vec3(0.95, 0.97, 1.0) * pow(facing, 3.0) * (exp(-e * 60.0) * 1.8 + exp(-e * 9.0) * 0.35) * (1.0 + 2.5 * flare) * coronaGain;
+    col += vec3(0.95, 0.97, 1.0) * pow(facing, 3.0) * (exp(-e * 60.0) * 1.8 + exp(-e * 9.0) * 0.35) * coronaGain;
     col += vec3(0.62, 0.9, 1.0) * exp(-e * 25.0) * 0.12;
   }
 

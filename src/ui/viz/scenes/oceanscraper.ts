@@ -31,6 +31,9 @@ float osSphere(vec3 ro, vec3 rd, vec3 c, float r) {
 /* nearest piece of the city along a ray: 0 none, 1 hub, 2 pod (id in podId, local point in lp) */
 float osCity(vec3 ro, vec3 rd, out vec3 n, out float what, out float podId) {
   float tb = 1e9; what = 0.0; podId = 0.0; n = vec3(0.0, 1.0, 0.0);
+  vec3 oc = ro - vec3(0.0, -1.6, 0.0);                       // bounding sphere (r 14) round hub and pods
+  float bb = dot(oc, rd), bc = dot(oc, oc) - 196.0;
+  if (bc > 0.0 && (bb > 0.0 || bb * bb < bc)) return tb;
   float th = osSphere(ro, rd, OS_HUB, OS_HUBR);
   if (th < tb) { tb = th; what = 1.0; n = normalize(ro + rd * th - OS_HUB); }
   for (int i = 0; i < 7; i++) {
@@ -48,6 +51,13 @@ float osCaustic(vec2 p) {
   float b = noise(p * 1.1 + vec2(-t * 0.7, t * 0.4) + 5.0);
   return pow(1.0 - abs(a - b), 9.0);
 }
+/* the shared cloud layer with 3 octaves: blurred through the window anyway */
+vec3 osClouds(vec3 ro, vec3 rd, vec3 col) {
+  if (rd.y <= 0.01) return col;
+  vec2 p = (ro.xz + rd.xz * ((60.0 - ro.y) / rd.y)) * 0.012 + vec2(uTime * 0.01, 0.0);
+  float v = 0.5 * noise(p) + 0.25 * noise(p * 2.03 + vec2(1.7, 9.2)) + 0.125 * noise(p * 4.12 + vec2(5.2, 27.9));
+  return mix(col, vec3(1.0), smoothstep(0.4, 0.75, v) * smoothstep(0.0, 0.25, rd.y) * 0.85);
+}
 vec3 osDeep(vec3 rd) {
   return mix(vec3(0.03, 0.13, 0.25), vec3(0.17, 0.43, 0.56), smoothstep(-0.4, 0.9, rd.y));
 }
@@ -63,7 +73,7 @@ vec3 osShell(vec3 p, vec3 rd, vec3 n, float what, float podId, bool above) {
     g.x += 0.5 * mod(floor(g.y), 2.0);                     // offset rows: a honeycomb of round holes
     float hole = smoothstep(0.34, 0.28, length(fract(g) - 0.5));
     col = mix(vec3(0.92, 0.95, 0.96), vec3(0.25, 0.55, 0.55), hole);
-    glow = hole * (0.25 + 1.4 * uPulse);
+    glow = hole * 0.45;                                     // steady: a light that pulses with the beat looks wrong
     col += vec3(0.45, 1.0, 0.95) * glow;
   } else {
     float a = podId * 0.8976 + 0.3;
@@ -106,7 +116,7 @@ void main() {
   vec3 fwd = vec3(toHub.x * cos(pitch), sin(pitch), toHub.y * cos(pitch));
   mat3 cam = lookAt(ro, ro + fwd);
   vec3 rd = cam * normalize(vec3(q, 0.8));
-  float ph = clamp(-log(max(uPulse, 0.002)) / 5.0, 0.0, 1.0);
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
 
   vec3 n; float what, podId;
   float tC = osCity(ro, rd, n, what, podId);
@@ -133,7 +143,7 @@ void main() {
     if (tm < 1e8) refl = mix(osShell(p + rr * tm, rr, mn, mw, mi, false) * 0.75, refl, 1.0 - exp(-tm * 0.05));
     if (dot(rf, rf) > 0.0) {
       // own sky gradient: the shared one has a low sun that would flare at the window rim
-      vec3 sky = clouds(p, rf, mix(vec3(0.78, 0.93, 1.0), vec3(0.10, 0.45, 0.88), pow(max(rf.y, 0.0), 0.55)));
+      vec3 sky = osClouds(p, rf, mix(vec3(0.78, 0.93, 1.0), vec3(0.10, 0.45, 0.88), pow(max(rf.y, 0.0), 0.55)));
       vec3 an; float aw, ai;
       float ta2 = osCity(p, rf, an, aw, ai);
       if (ta2 < 1e8) sky = osShell(p + rf * ta2, rf, an, aw, ai, true);
@@ -161,25 +171,35 @@ void main() {
   col += vec3(0.75, 0.92, 1.0) * exp(-rl * rl * 30.0) * (0.25 + 0.2 * uBass);   // the sun glare through the window
 
   // bubbles: a steady column beside each pod's outer end, and a burst on every beat
-  float tB = 1e9; vec3 cB = vec3(0.0); float rB = 1.0;
+  float tB = tO; vec3 cB = vec3(0.0); float rB = 1.0;
+  float burst = step(0.001, uPulse) * max(1.0 - ph, 0.0);
   for (int i = 0; i < 7; i++) {
     float fi = float(i);
     float a = fi * 0.8976 + 0.3;
-    vec3 base = vec3(cos(a) * (OS_RING + 4.6), -6.5, sin(a) * (OS_RING + 4.4));
-    for (int j = 0; j < 4; j++) {
-      float fj = float(j);
-      float y = fract(t * 0.07 + fj * 0.25 + hash(vec2(fi, fj)) * 0.1) * 6.4;
-      float r = (0.10 + 0.08 * hash(vec2(fi, fj + 3.0))) * (0.8 + y * 0.06) * (1.0 + 0.25 * uBass);
-      vec3 bc = base + vec3(sin(y * 1.9 + fi) * 0.25, y, cos(y * 1.4 + fj) * 0.25);
-      float tb = osSphere(ro, rd, bc, r);
-      if (tb < tB) { tB = tb; cB = bc; rB = r; }
-      // beat burst: rising from just under the pod keel, gone before the next beat
-      vec2 hj = vec2(fi * 4.0 + fj, floor(uBeat));
-      vec3 kb = vec3(cos(a) * (OS_RING + (hash(hj) - 0.3) * 3.0), -5.7 + ph * 3.5, sin(a) * (OS_RING + (hash(hj) - 0.3) * 3.0));
-      kb += vec3(-sin(a), 0.0, cos(a)) * (hash(hj + 2.0) - 0.5) * 2.0;
-      float rk = (0.06 + 0.08 * hash(hj + 5.0)) * step(0.001, uPulse) * (1.0 - ph);
-      float tk = osSphere(ro, rd, kb, rk);
-      if (tk < tB) { tB = tk; cB = kb; rB = rk; }
+    vec2 u = vec2(cos(a), sin(a));
+    vec3 base = vec3(u.x * (OS_RING + 4.6), -6.5, u.y * (OS_RING + 4.4));
+    vec2 oc = ro.xz - base.xz;
+    // bound the whole column first: the ray must pass within 0.7 of its axis (seen from above) and through its sphere
+    if (abs(oc.x * rd.z - oc.y * rd.x) < 0.7 * length(rd.xz) && osSphere(ro, rd, base + vec3(0.0, 3.4, 0.0), 4.0) < tB) {
+      for (int j = 0; j < 4; j++) {
+        float fj = float(j);
+        float y = fract(t * 0.07 + fj * 0.25 + hash(vec2(fi, fj)) * 0.1) * 6.4;
+        float r = (0.10 + 0.08 * hash(vec2(fi, fj + 3.0))) * (0.8 + y * 0.06) * (1.0 + 0.25 * uBass);
+        vec3 bc = base + vec3(sin(y * 1.9 + fi) * 0.25, y, cos(y * 1.4 + fj) * 0.25);
+        float tb = osSphere(ro, rd, bc, r);
+        if (tb < tB) { tB = tb; cB = bc; rB = r; }
+      }
+    }
+    // beat burst: rising from just under the pod keel, gone before the next beat
+    if (burst > 0.0 && osSphere(ro, rd, vec3(u.x * (OS_RING + 0.6), -5.7 + ph * 3.5, u.y * (OS_RING + 0.6)), 2.2) < tB) {
+      for (int j = 0; j < 4; j++) {
+        vec2 hj = vec2(fi * 4.0 + float(j), floor(uBeat));
+        vec3 kb = vec3(u.x * (OS_RING + (hash(hj) - 0.3) * 3.0), -5.7 + ph * 3.5, u.y * (OS_RING + (hash(hj) - 0.3) * 3.0));
+        kb += vec3(-u.y, 0.0, u.x) * (hash(hj + 2.0) - 0.5) * 2.0;
+        float rk = (0.06 + 0.08 * hash(hj + 5.0)) * burst;
+        float tk = osSphere(ro, rd, kb, rk);
+        if (tk < tB) { tB = tk; cB = kb; rB = rk; }
+      }
     }
   }
   if (tB < tO) {
@@ -191,7 +211,6 @@ void main() {
     col = mix(col, bub, exp(-tB * 0.04));
   }
 
-  col *= 1.0 + uPulse * 0.05;
   col *= 1.0 - 0.2 * dot(q, q);
   gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(0.95)), 1.0);
 }

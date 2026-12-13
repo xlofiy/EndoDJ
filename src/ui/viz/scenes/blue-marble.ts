@@ -65,7 +65,8 @@ void main() {
     if (hm.x > tc) col = moonCol; // behind the planet: the planet and halo draw over it
   }
 
-  float swell = clamp(uBass * 0.7 + uPulse * 0.3, 0.0, 1.0);
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
+  float swell = clamp(uBass * 0.7 + 0.3 * (0.5 + 0.5 * cos(6.2832 * ph)), 0.0, 1.0); // a smooth breath that peaks on the beat
   float shell = 1.06 + 0.04 * swell;
   float rimI = 1.0 + uBass;
   vec2 hp = bmSphere(ro, rd, vec3(0.0), 1.0);
@@ -98,19 +99,19 @@ void main() {
     float nh = max(dot(n, hv), 0.0);
     float wet = (1.0 - land) * (1.0 - ice) * (1.0 - cover);
     float glint = step(0.96, hash(floor(gl_FragCoord.xy * 0.5) + mod(floor(t * 10.0), 97.0) * 0.37)) * uHigh;
-    col += vec3(1.0) * (pow(nh, 90.0) * (1.6 + 1.5 * uPulse) + pow(nh, 14.0) * 0.18 + glint * pow(nh, 18.0) * 1.5) * wet * step(0.0, dif);
+    col += vec3(1.0) * (pow(nh, 90.0) * 1.9 + pow(nh, 14.0) * 0.18 + glint * pow(nh, 18.0) * 1.5) * wet * step(0.0, dif);
     col = mix(col, vec3(0.96, 0.97, 1.0) * (dl * 1.05 + 0.025), cover * 0.95);
 
-    // city lights on the night side, flashing on the beat
+    // city lights on the night side (steady: lights that flash with the beat look wrong)
     float night = smoothstep(0.05, -0.2, dif);
     vec3 cc = q * 110.0;
     float city = land * (1.0 - ice) * step(0.7, bmH3(floor(cc))) * smoothstep(0.45, 0.15, length(fract(cc) - 0.5)) * smoothstep(0.4, 0.7, bmNoise(q * 9.0));
-    col += vec3(1.0, 0.77, 0.42) * city * night * (1.0 - cover * 0.8) * (1.4 + 2.2 * uPulse);
+    col += vec3(1.0, 0.77, 0.42) * city * night * (1.0 - cover * 0.8) * 1.6;
 
     // glossy toy coat: a crisp studio highlight and a cool Fresnel sheen
     float vn = clamp(dot(n, -rd), 0.0, 1.0);
     vec3 rf = reflect(rd, n);
-    col += vec3(1.0) * pow(max(dot(rf, L), 0.0), 400.0) * (2.0 + 2.0 * uPulse);
+    col += vec3(1.0) * pow(max(dot(rf, L), 0.0), 400.0) * 2.4;
     col += vec3(0.75, 0.88, 1.0) * pow(1.0 - vn, 4.0) * 0.12 * smoothstep(-0.3, 0.3, dif);
     // atmosphere seen through the limb
     col += vec3(0.5, 0.85, 1.0) * pow(1.0 - vn, 3.0) * (0.15 + 0.85 * dl) * 0.6 * rimI;
@@ -121,12 +122,6 @@ void main() {
     col += vec3(0.5, 0.85, 1.0) * (a * a * a * 0.8 + a * 0.12) * side * rimI;
   }
   if (hm.x > 0.0 && hm.x < tc && (hp.x < 0.0 || hm.x < hp.x)) col = moonCol;
-
-  // beat: a thin cyan ring leaves the limb, on the screen
-  float rr = length(p + off);
-  float R = 0.33 + (1.0 - uPulse) * 0.32;
-  float e1 = (rr - R) / 0.005, e2 = (rr - R) / 0.03;
-  col += vec3(0.5, 0.88, 1.0) * (exp(-e1 * e1) * 0.8 + exp(-e2 * e2) * 0.15) * uPulse * smoothstep(0.32, 0.34, rr);
 
   float m = max(max(col.r, col.g), col.b);
   if (m > 0.85) col *= (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m; // roll off highlights, keep the hue

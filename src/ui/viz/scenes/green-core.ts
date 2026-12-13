@@ -49,7 +49,7 @@ vec3 gcBladeShade(vec3 p, vec3 n, vec3 rd, float edge, bool outer) {
   vec3 col = base * (0.55 + 0.6 * dif);
   col = mix(col, gcBg(r, 1.0) * vec3(0.85, 1.0, 0.8), fres * 0.7);
   col += vec3(0.85, 1.0, 0.7) * (pow(max(dot(r, L), 0.0), 40.0) * 1.2 + pow(max(dot(r, L), 0.0), 6.0) * 0.15);
-  col = mix(col, mix(vec3(0.71, 0.95, 0.48), vec3(1.0), uPulse * 0.8), edge * (0.6 + 0.4 * uPulse)); // bevelled edge, flares white on the beat
+  col = mix(col, vec3(0.71, 0.95, 0.48), edge * 0.6); // bevelled edge (steady: a light that pulses with the beat looks wrong)
   return col;
 }
 /* plasma: a soft lime core and six wandering filaments from the centre to the glass */
@@ -60,19 +60,31 @@ vec3 gcFil(int i) {
   float s = sqrt(max(1.0 - z * z, 0.0));
   return vec3(cos(a) * s, z, sin(a) * s);
 }
-float gcPlasma(vec3 p) {
+/* plasma glow summed along the chord p + r1 * s, s in (0, tx), filament by filament: 6 samples only over the
+   stretch of the chord within 0.4 of the filament's axis (the wobble stays within 0.18; farther adds < 1%) */
+float gcPlasma(vec3 p, vec3 r1, float tx) {
   float g = 0.0;
   float crack = floor(uTime * (6.0 + 14.0 * uHigh));
   for (int i = 0; i < 6; i++) {
     vec3 d = gcFil(i);
-    float r = clamp(dot(p, d), 0.0, 1.0);
+    // closest approach of the chord line to the axis line, and how long the chord stays near it
+    float b = dot(r1, d), de = dot(r1, p), e = dot(d, p), k = max(1.0 - b * b, 1e-4);
+    float sc = (b * e - de) / k;
+    vec3 off = p + r1 * sc - d * (e + b * sc);
+    float hw = sqrt(max(0.16 - dot(off, off), 0.0) / k);
+    float s0 = max(sc - hw, 0.0), s1 = min(sc + hw, tx);
+    if (s1 <= s0) continue;
     vec3 e1 = normalize(cross(d, vec3(0.3, 1.0, 0.2))), e2 = cross(d, e1);
-    float fi = float(i);
-    float w = sin(r * 7.0 + uTime * 1.7 + fi * 1.3) + 0.4 * sin(r * 19.0 + crack * 1.7 + fi);
-    float v = cos(r * 5.0 - uTime * 1.3 + fi * 2.1) + 0.4 * cos(r * 23.0 - crack * 2.3 + fi);
-    vec3 c = d * r + (e1 * w + e2 * v) * 0.09 * r;
-    vec3 dv = p - c;
-    g += 0.0005 / (dot(dv, dv) + 0.0002);
+    float fi = float(i), dt = (s1 - s0) / 6.0, acc = 0.0;
+    for (int s = 0; s < 6; s++) {
+      vec3 ps = p + r1 * (s0 + dt * (float(s) + 0.5));
+      float r = clamp(dot(ps, d), 0.0, 1.0);
+      float w = sin(r * 7.0 + uTime * 1.7 + fi * 1.3) + 0.4 * sin(r * 19.0 + crack * 1.7 + fi);
+      float v = cos(r * 5.0 - uTime * 1.3 + fi * 2.1) + 0.4 * cos(r * 23.0 - crack * 2.3 + fi);
+      vec3 dv = ps - d * r - (e1 * w + e2 * v) * 0.09 * r;
+      acc += 0.0005 / (dot(dv, dv) + 0.0002);
+    }
+    g += acc * dt;
   }
   return g;
 }
@@ -87,7 +99,8 @@ void main() {
   vec3 rd = cam * normalize(vec3(q, 1.05));
 
   vec3 col = gcBg(rd, 0.0);
-  float swell = 0.04 * clamp(uBass, 0.0, 1.0) + 0.02 * clamp(uPulse, 0.0, 1.0);
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
+  float swell = 0.04 * clamp(uBass, 0.0, 1.0) + 0.015 * (0.5 + 0.5 * cos(6.2832 * ph)); // a smooth breath that peaks on the beat
   float spin = t * (0.12 + 0.18 * uMid);
   // axes within 7.4 deg of vertical (band poles within 15 deg), so the bands stack like armour rings and never cross into an X
   float pr = t * 0.09;
@@ -121,22 +134,21 @@ void main() {
     vec3 r2 = refract(r1, -p2, 1.45);
     if (dot(r2, r2) < 0.5) r2 = reflect(r1, -p2);
     vec3 glass = gcBg(r2, 1.0) * vec3(0.8, 0.96, 1.0);
-    // plasma along the chord: 24 fixed steps
-    float fil = 0.0, core = 0.0;
-    float dt = tx / 24.0;
-    for (int s = 0; s < 24; s++) {
+    // plasma along the chord: 16 fixed steps
+    float fil = gcPlasma(p, r1, tx), core = 0.0;
+    float dt = tx / 16.0;
+    for (int s = 0; s < 16; s++) {
       vec3 ps = p + r1 * (dt * (float(s) + 0.5));
-      fil += gcPlasma(ps) * dt;
       float rr = dot(ps, ps);
       core += ((1.2 + 1.6 * uBass) * exp(-rr * 9.0) + 0.04 / (rr * 9.0 + 0.05)) * dt;
     }
-    fil *= 1.6 + 0.8 * uPulse;
+    fil *= 2.4;
     vec3 plasma = vec3(0.49, 1.0, 0.23) * (core + fil) + vec3(0.94, 1.0, 0.88) * (core * core * 0.25 + fil * fil * 0.3);
     col = glass * (0.72 - 0.3 * min(core, 1.0)) + plasma;
-    // filaments strike the glass: white flash where they touch, on the beat
+    // filaments strike the glass: steady white where they touch
     float strike = 0.0;
     for (int i = 0; i < 6; i++) strike += smoothstep(0.985, 0.999, dot(n, gcFil(i)));
-    col += vec3(0.9, 1.0, 0.85) * strike * (0.25 + 1.2 * uPulse);
+    col += vec3(0.9, 1.0, 0.85) * strike * 0.4;
     vec3 rf = reflect(rd, n);
     col = mix(col, gcBg(rf, 0.5), fres * 0.85);
     col += vec3(1.0) * pow(max(dot(rf, gcLight()), 0.0), 200.0) * 2.0;
@@ -154,7 +166,6 @@ void main() {
     if (mk.x > 0.0) col = mix(col, gcBladeShade(p, p / R, rd, mk.y, true), mk.x);
   }
   col *= 1.0 - 0.2 * dot(q, q);
-  col *= 1.0 + uPulse * 0.05;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 ` };

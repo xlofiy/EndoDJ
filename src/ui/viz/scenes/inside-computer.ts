@@ -30,20 +30,57 @@ float pcMap(vec3 p, out vec4 info) {
   }
   return min(d, bound);
 }
-vec3 pcNormal(vec3 p) {
-  vec2 e = vec2(0.004, -0.004);
-  vec4 i;
-  return normalize(e.xyy * pcMap(p + e.xyy, i) + e.yyx * pcMap(p + e.yyx, i) + e.yxy * pcMap(p + e.yxy, i) + e.xxx * pcMap(p + e.xxx, i));
+/* the part standing in one block, hit analytically (box or capped cylinder); t 1e9 when missed */
+float pcPart(vec2 cell, vec3 ro, vec3 rd, out vec3 n, out vec4 info) {
+  float h1 = hash(cell), h2 = hash(cell + 17.31), h3 = hash(cell + 41.7);
+  info = vec4(-1.0);
+  if (cell.x == 0.0 || h3 < 0.1) return 1e9; // the avenue the camera flies along, and empty lots
+  float sw = 0.9 + 0.25 * uBass;
+  vec3 o = ro - vec3((cell.x + 0.5) * PC_C, 0.0, (cell.y + 0.5) * PC_C);
+  if (h1 > 0.8) {
+    float R = 0.43 + 0.3 * h2, hh = (1.4 + 2.4 * h3) * sw;
+    float a = dot(rd.xz, rd.xz), b = dot(o.xz, rd.xz), h = b * b - a * (dot(o.xz, o.xz) - R * R);
+    if (h < 0.0) return 1e9;
+    float t = (-b - sqrt(h)) / a, y = o.y + rd.y * t;
+    n = vec3((o.xz + rd.xz * t) / R, 0.0).xzy;
+    if (y > hh + 0.08) { // above the side: the flat cap, if the ray comes down onto it
+      t = (hh + 0.08 - o.y) / rd.y;
+      vec2 c = o.xz + rd.xz * t;
+      if (rd.y >= 0.0 || dot(c, c) > R * R) return 1e9;
+      n = vec3(0.0, 1.0, 0.0);
+    }
+    if (t < 0.0) return 1e9;
+    info = vec4(1.0, h2, (o.y + rd.y * t) / hh, hh);
+    return t;
+  }
+  vec3 bx = pcChip(cell, sw);
+  vec3 m = 1.0 / rd, oo = o - vec3(0.0, bx.y, 0.0), k = abs(m) * bx;
+  vec3 t1 = -m * oo - k, t2 = -m * oo + k;
+  float tN = max(max(t1.x, t1.y), t1.z), tX = min(min(t2.x, t2.y), t2.z);
+  if (tN > tX || tN < 0.0) return 1e9;
+  n = -sign(rd) * step(t1.yzx, t1.xyz) * step(t1.zxy, t1.xyz);
+  info = vec4(0.0, h2, (o.y + rd.y * tN) / (2.0 * bx.y), 2.0 * bx.y);
+  return tN;
 }
-float pcMarch(vec3 ro, vec3 rd, int steps, float far, out vec4 info) {
+/* walk the blocks along the ray (a 2D grid walk) and hit each block's part analytically: no distance-field steps */
+float pcMarch(vec3 ro, vec3 rd, int cells, float far, out vec3 n, out vec4 info) {
   float tF = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
-  float t = 0.05;
-  for (int i = 0; i < 90; i++) {
-    if (i >= steps) break;
-    float d = pcMap(ro + rd * t, info);
-    if (d < 0.002 * t) return t;
-    t += d;
-    if (t > far || t > tF) break;
+  if (rd.y > 0.0) far = min(far, (4.6 - ro.y) / rd.y); // nothing stands taller than 4.6: climbing rays stop there
+  far = min(far, tF);
+  if (abs(rd.x) < 1e-4) rd.x = 1e-4; // keep the reciprocals finite
+  if (abs(rd.z) < 1e-4) rd.z = 1e-4;
+  if (abs(rd.y) < 1e-4) rd.y = 1e-4;
+  vec2 cell = floor(ro.xz / PC_C);
+  vec2 dl = abs(PC_C / rd.xz);
+  vec2 tm = ((cell + step(0.0, rd.xz)) * PC_C - ro.xz) / rd.xz;
+  vec2 st = sign(rd.xz);
+  for (int i = 0; i < 28; i++) {
+    if (i >= cells) break;
+    float t = pcPart(cell, ro, rd, n, info);
+    if (t < far) return t;
+    float tExit = min(tm.x, tm.y);
+    if (tExit > far) break;
+    if (tm.x < tm.y) { tm.x += dl.x; cell.x += st.x; } else { tm.y += dl.y; cell.y += st.y; }
   }
   info = vec4(-1.0);
   return tF;
@@ -72,11 +109,11 @@ vec3 pcObj(vec3 p, vec3 rd, vec3 n, vec4 info) {
     vec3 tint = mix(vec3(0.85, 0.95, 1.0), vec3(0.1, 0.75, 0.6), step(0.55, info.y));
     col = tint * (0.08 + 0.55 * max(dot(n, L), 0.0)) + env * (0.2 + 0.7 * fres) + spec * 3.0;
     float ring = smoothstep(0.03, 0.0, abs(info.z - 0.78) - 0.04);
-    col += vec3(0.45, 1.0, 0.9) * ring * (0.5 + 1.5 * uPulse + 0.6 * uBass);
+    col += vec3(0.45, 1.0, 0.9) * ring * (0.7 + 0.6 * uBass); // steady: no beat on a light
     col = mix(col, vec3(1.0), 0.25 * smoothstep(0.9, 1.0, info.z)); // white cap
   } else { // translucent glass chip, lit from inside
     vec3 tint = mix(vec3(0.0, 0.5, 0.9), vec3(0.2, 0.9, 0.45), smoothstep(0.45, 0.85, info.y));
-    float glow = 0.3 + 0.8 * uBass + 0.5 * uPulse;
+    float glow = 0.4 + 0.8 * uBass;
     col = tint * (0.05 + 0.6 * glow * pow(1.0 - info.z, 2.0)) + env * (0.08 + 0.85 * fres) + spec * 2.5;
     vec2 cell = floor(p.xz / PC_C);
     vec2 lq = p.xz - (cell + 0.5) * PC_C;
@@ -106,7 +143,7 @@ vec3 pcBoard(vec3 p, float dist) {
   float lx = onX * smoothstep(0.1, 0.05, abs(gf.y));
   float via = onZ * onX * smoothstep(0.22, 0.17, length(gf)) * smoothstep(0.08, 0.12, length(gf));
   col += vec3(0.05, 0.32, 0.33) * max(max(lz, lx), via) * mix(0.35, 1.0, fade);
-  float e = 0.35 + 1.4 * uPulse + 0.5 * uBass;
+  float e = 0.6 + 0.5 * uBass;
   float sz = fract(p.z * 0.035 + hash(vec2(gi.x, 3.7)) - uTime * 0.25);
   float sx = fract(p.x * 0.05 + hash(vec2(gi.y, 8.1)) + uTime * 0.2);
   float wz = onZ * smoothstep(0.2, 0.0, abs(gf.x));
@@ -116,7 +153,7 @@ vec3 pcBoard(vec3 p, float dist) {
   vec4 info;
   float dc = pcMap(vec3(p.x, 0.04, p.z), info);
   col *= 0.4 + 0.6 * smoothstep(0.0, 0.25, dc); // contact shadow
-  if (info.x > -0.5) col += vec3(0.1, 0.7, 0.8) * exp(-dc * 5.0) * (0.12 + 0.35 * uBass + 0.2 * uPulse); // chips light the board
+  if (info.x > -0.5) col += vec3(0.1, 0.7, 0.8) * exp(-dc * 5.0) * (0.15 + 0.35 * uBass); // chips light the board
   return col;
 }
 void main() {
@@ -125,27 +162,26 @@ void main() {
   vec3 ro = vec3(1.5 + sin(t * 0.11) * 0.5, 2.3 + sin(t * 0.17) * 0.4, t * 1.6);
   vec3 ta = ro + vec3(sin(t * 0.07) * 1.8, -1.0, 6.0);
   vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.35));
-  vec4 info;
-  float tH = pcMarch(ro, rd, 84, 60.0, info);
+  vec4 info; vec3 n;
+  float tH = pcMarch(ro, rd, 28, 60.0, n, info);
   vec3 col;
   if (tH > 1e8) col = pcEnv(rd);
   else {
     vec3 p = ro + rd * tH;
-    if (info.x > -0.5) col = pcObj(p, rd, pcNormal(p), info);
+    if (info.x > -0.5) col = pcObj(p, rd, n, info);
     else {
       col = pcBoard(p, tH);
       // mirror-gloss board: one cheap reflection bounce
       vec3 r = reflect(rd, vec3(0.0, 1.0, 0.0));
-      vec4 ri;
-      float tr = pcMarch(p + r * 0.01, r, 34, 25.0, ri);
+      vec4 ri; vec3 rn;
+      float tr = pcMarch(p + r * 0.01, r, 10, 25.0, rn, ri);
       vec3 rc = pcEnv(r);
-      if (ri.x > -0.5 && tr < 25.0) { vec3 rp = p + r * tr; rc = mix(pcObj(rp, r, pcNormal(rp), ri), rc, smoothstep(5.0, 25.0, tr)); }
+      if (ri.x > -0.5 && tr < 25.0) { vec3 rp = p + r * tr; rc = mix(pcObj(rp, r, rn, ri), rc, smoothstep(5.0, 25.0, tr)); }
       float fres = 0.3 + 0.6 * pow(1.0 - max(-rd.y, 0.0), 4.0);
       col += rc * fres * 0.6;
     }
     col = mix(col, pcEnv(rd), 1.0 - exp(-tH * 0.018));
   }
-  col += vec3(0.5, 0.9, 1.0) * 0.06 * uPulse * (1.0 - length(q)); // soft beat bloom
   col = 1.0 - exp(-col * 1.25);
   gl_FragColor = vec4(col, 1.0);
 }

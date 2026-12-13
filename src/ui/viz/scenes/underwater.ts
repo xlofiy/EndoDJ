@@ -31,13 +31,12 @@ float reefCaustic(vec2 p) {
 vec3 reefWater(vec3 rd) {
   return mix(vec3(0.0, 0.2, 0.42), vec3(0.15, 0.78, 0.9), smoothstep(-0.6, 0.9, rd.y));
 }
-/* ray vs axis-aligned ellipsoid: distance and normal */
-float reefEll(vec3 ro, vec3 rd, vec3 c, vec3 r, out vec3 n) {
+/* ray vs axis-aligned ellipsoid: distance (the normal is taken once, for the nearest) */
+float reefEll(vec3 ro, vec3 rd, vec3 c, vec3 r) {
   vec3 o = (ro - c) / r, d = rd / r;
   float a = dot(d, d), b = dot(o, d), cc = dot(o, o) - 1.0, h = b * b - a * cc;
   if (h < 0.0) return 1e9;
   float t = (-b - sqrt(h)) / a;
-  n = normalize((ro + rd * t - c) / (r * r));
   return t > 0.0 ? t : 1e9;
 }
 float reefSphere(vec3 ro, vec3 rd, vec3 c, float r) {
@@ -56,23 +55,29 @@ void main() {
   vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.4));
   vec3 L = reefLight();
   // beat phase 0..1 recovered from the pulse's exp(-5 phase) decay
-  float ph = clamp(-log(max(uPulse, 0.002)) / 5.0, 0.0, 1.0);
+  float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
 
   // --- floor (heightfield march) ---
-  float tF = 1e9, d = 0.2, dp = 0.2, hp = 1.0;
-  for (int i = 0; i < 80; i++) {
+  // the floor never rises above y 2.6: start the march there, and skip it for rays that climb above it
+  float tF = 1e9, d = rd.y < 0.0 ? max(0.2, (ro.y - 2.6) / -rd.y) : (ro.y > 2.6 ? 99.0 : 0.2), dp = d, hp = 1.0;
+  for (int i = 0; i < 28; i++) {
+    if (d > 45.0) break;
     vec3 p = ro + rd * d;
     float h = p.y - reefFloor(p.xz);
     if (h < 0.005 * d) { tF = dp + (d - dp) * hp / max(hp - h, 1e-4); break; } // interpolate: no contour bands
     dp = d; hp = h;
-    d += max(0.06, h * 0.5);
-    if (d > 45.0) break;
+    d += max(0.08 + d * 0.01, h * 0.75); // coarser far away, where the haze hides it
   }
   if (tF > 1e8 && d < 45.0) tF = d; // ran out of steps grazing a dune: call it ground
 
   // --- fish: two schools crossing ahead ---
-  float tFish = 1e9; vec3 nFish = vec3(0.0, 1.0, 0.0); vec3 baseFish = vec3(1.0); float lx = 0.0;
+  float tFish = 1e9; vec3 fc = vec3(0.0), fr = vec3(1.0); vec3 fk = vec3(0.0); // nearest part: centre, radii, (school, dir / s, tail)
+  // both schools swim inside one box ahead of the camera: rays that miss it skip the fish entirely
+  vec3 bm = 1.0 / (rd + vec3(1e-5)), bo0 = ro - vec3(0.0, 4.25, ro.z + 12.5), bk = abs(bm) * vec3(14.0, 2.3, 4.2);
+  vec3 bt1 = -bm * bo0 - bk, bt2 = -bm * bo0 + bk;
+  bool fishBox = max(max(bt1.x, bt1.y), bt1.z) < min(min(bt2.x, bt2.y), bt2.z);
   for (int i = 0; i < 12; i++) {
+    if (!fishBox) break;
     float fi = float(i);
     float school = i < 7 ? 0.0 : 1.0;
     float dir = school < 0.5 ? 1.0 : -1.0;
@@ -82,15 +87,17 @@ void main() {
     c.y = 2.6 + school * 1.8 + k * 1.4 + sin(t * 1.3 + fi) * 0.25;
     c.z = ro.z + 9.0 + school * 4.0 + hash(vec2(fi, 5.0)) * 3.0;
     float s = school < 0.5 ? 0.85 : 1.05;
-    vec3 n;
-    float tb = reefEll(ro, rd, c, vec3(0.55, 0.32, 0.13) * s, n);
-    vec3 tc = c - vec3(dir * 0.62 * s, 0.0, sin(t * 9.0 + fi) * 0.07);
-    vec3 n2;
-    float tt = reefEll(ro, rd, tc, vec3(0.12, 0.28, 0.035) * s, n2);
-    if (tb < tFish) { tFish = tb; nFish = n; lx = (ro.x + rd.x * tb - c.x) * dir / s;
-      baseFish = school < 0.5 ? mix(vec3(1.0, 0.45, 0.05), vec3(1.0), smoothstep(0.06, 0.02, abs(abs(lx) - 0.22))) : vec3(0.05, 0.3, 0.95); }
-    if (tt < tFish) { tFish = tt; nFish = n2; lx = -1.0; baseFish = school < 0.5 ? vec3(1.0, 0.5, 0.1) : vec3(1.0, 0.85, 0.1); }
+    vec3 rb = vec3(0.55, 0.32, 0.13) * s;
+    float tb = reefEll(ro, rd, c, rb);
+    vec3 tc = c - vec3(dir * 0.62 * s, 0.0, sin(t * 9.0 + fi) * 0.07), rt = vec3(0.12, 0.28, 0.035) * s;
+    float tt = reefEll(ro, rd, tc, rt);
+    if (tb < tFish) { tFish = tb; fc = c; fr = rb; fk = vec3(school, dir / s, 0.0); }
+    if (tt < tFish) { tFish = tt; fc = tc; fr = rt; fk = vec3(school, dir / s, 1.0); }
   }
+  vec3 nFish = normalize((ro + rd * tFish - fc) / (fr * fr));
+  float lx = fk.z > 0.5 ? -1.0 : (ro.x + rd.x * tFish - fc.x) * fk.y;
+  vec3 baseFish = fk.z > 0.5 ? (fk.x < 0.5 ? vec3(1.0, 0.5, 0.1) : vec3(1.0, 0.85, 0.1))
+    : (fk.x < 0.5 ? mix(vec3(1.0, 0.45, 0.05), vec3(1.0), smoothstep(0.06, 0.02, abs(abs(lx) - 0.22))) : vec3(0.05, 0.3, 0.95));
 
   // --- bubbles: rising columns, plus a burst on every beat ---
   float tB = 1e9; vec3 cB = vec3(0.0); float rB = 1.0;
@@ -98,9 +105,14 @@ void main() {
   for (int c = 0; c < 4; c++) {
     vec2 cell = vec2(zc + float(c) + 1.0, 1.0);
     vec3 base = vec3((hash(cell) - 0.5) * 9.0, 0.0, cell.x * 7.0 + hash(cell + 2.0) * 3.0);
-    for (int j = 0; j < 8; j++) {
-      float fj = float(j);
-      float y = fract(t * 0.09 + fj / 8.0 + hash(cell + fj) * 0.05) * REEF_SURF;
+    vec2 oc = ro.xz - base.xz;
+    if (abs(oc.x * rd.z - oc.y * rd.x) > 0.9 * length(rd.xz)) continue; // the ray passes wide of the column
+    // 8 evenly spaced bubbles rise up each column: test only the 3 nearest the height where the ray passes it
+    float yc = ro.y - rd.y * dot(oc, rd.xz) / dot(rd.xz, rd.xz);
+    float kc = floor((yc / REEF_SURF - t * 0.09) * 8.0 + 0.5);
+    for (int j = -1; j <= 1; j++) {
+      float fj = mod(kc + float(j), 8.0);
+      float y = fract(t * 0.09 + fj / 8.0) * REEF_SURF;
       float r = (0.14 + 0.16 * hash(cell * 3.0 + fj)) * (1.0 + 0.2 * uBass) * (0.7 + y / REEF_SURF * 0.6);
       vec3 bc = base + vec3(sin(y * 1.7 + fj) * 0.25, y, cos(y * 1.3 + fj) * 0.25);
       float tb = reefSphere(ro, rd, bc, r);
@@ -133,9 +145,8 @@ void main() {
     col *= 0.85 + 0.4 * reefCaustic(p.xz * 0.8 + p.y * 0.3);
   } else if (tF < 1e8) {
     vec3 p = ro + rd * tF;
-    float e = 0.08;
-    vec3 n = normalize(vec3(reefFloor(p.xz - vec2(e, 0.0)) - reefFloor(p.xz + vec2(e, 0.0)), 2.0 * e,
-                             reefFloor(p.xz - vec2(0.0, e)) - reefFloor(p.xz + vec2(0.0, e))));
+    float e = 0.08, h0 = reefFloor(p.xz); // forward differences: 3 floor samples, not 4
+    vec3 n = normalize(vec3(h0 - reefFloor(p.xz + vec2(e, 0.0)), e, h0 - reefFloor(p.xz + vec2(0.0, e))));
     vec2 cell;
     float coral = reefCoral(p.xz, cell);
     vec3 sand = mix(vec3(0.85, 0.8, 0.62), vec3(1.0, 0.95, 0.8), noise(p.xz * 4.0));
@@ -170,14 +181,14 @@ void main() {
   float acc = 0.0;
   float tMax = min(tO, 30.0);
   float jit = 0.5;
-  for (int i = 0; i < 16; i++) {
-    float sd = (float(i) + jit) / 16.0 * tMax;
+  for (int i = 0; i < 8; i++) {
+    float sd = (float(i) + jit) / 8.0 * tMax;
     vec3 p = ro + rd * sd;
     vec2 ps = p.xz + L.xz / L.y * (REEF_SURF - p.y);
     float sh = noise(vec2(ps.x * 0.45 + ps.y * 0.15, ps.y * 0.12 + t * 0.15));
     acc += smoothstep(0.5, 0.85, sh) * exp(-sd * 0.06) * (0.4 + p.y / REEF_SURF);
   }
-  col += vec3(0.65, 0.95, 1.0) * acc / 16.0 * tMax * 0.06 * (0.3 + 0.75 * uBass);
+  col += vec3(0.65, 0.95, 1.0) * acc / 8.0 * tMax * 0.06 * (0.3 + 0.75 * uBass);
 
   // --- glossy bubbles on top ---
   if (tB < tO) {
@@ -192,9 +203,8 @@ void main() {
     col = mix(col, bub, fog);
   }
 
-  // surface brightness bloom toward the top and a soft beat glow
-  col += vec3(0.5, 0.9, 1.0) * pow(max(rd.y, 0.0), 2.0) * 0.25 * (1.0 + uPulse * 0.5);
-  col *= 1.0 + uPulse * 0.06;
+  // surface brightness bloom toward the top
+  col += vec3(0.5, 0.9, 1.0) * pow(max(rd.y, 0.0), 2.0) * 0.25; // steady: no beat on the light
   gl_FragColor = vec4(pow(clamp(col, 0.0, 1.5), vec3(0.95)), 1.0);
 }
 ` };
