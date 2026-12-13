@@ -100,6 +100,8 @@ void main() {
     col += mix(vec3(0.6, 1.0, 0.8), vec3(0.6, 0.9, 1.0), hash(vec2(fk, 4.0))) * disc * (0.06 + 0.05 * uHigh);
   }
   col *= 1.0 + uPulse * 0.05;
+  vec3 over = max(col - 0.75, 0.0); // soft shoulder: facing the sun stays blue-white, not a flat white slab
+  col = min(col, 0.75) + 0.25 * (1.0 - exp(-over * 4.0));
   float l = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(vec3(l), col, 1.12);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
