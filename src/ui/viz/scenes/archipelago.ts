@@ -123,10 +123,11 @@ vec3 arLand(vec3 p, float tHit) {
   float pd = length(fract(g) - 0.5 - (vec2(hash(id), hash(id + 3.7)) - 0.5) * 0.5);
   float palm = smoothstep(0.3, 0.18, pd) * step(0.35, hash(id + 9.1)) * smoothstep(2.6, 0.5, h) * smoothstep(0.25, 0.5, h) * smoothstep(120.0, 40.0, tHit);
   col = mix(col, mix(vec3(0.05, 0.28, 0.08), vec3(0.35, 0.65, 0.2), smoothstep(0.2, 0.05, pd)), palm);
-  col = mix(vec3(0.97, 0.94, 0.84), col, smoothstep(0.22, 0.42, h + (tex - 0.5) * 0.15)); // white sand
   float dif = max(dot(n, arSun()), 0.0);
   float sh = 1.0 - 0.5 * arShadow(p);
-  return col * (vec3(0.22, 0.27, 0.34) * (0.5 + 0.5 * n.y) + vec3(1.15, 1.05, 0.9) * dif * sh) + vec3(0.03, 0.05, 0.08);
+  col = col * (vec3(0.22, 0.27, 0.34) * (0.5 + 0.5 * n.y) + vec3(1.15, 1.05, 0.9) * dif * sh) + vec3(0.03, 0.05, 0.08);
+  // the low beach shelf: flat-lit sand like the band drawn in the water, so the two read as one clean beach
+  return mix(col, vec3(0.97, 0.94, 0.84) * sh, smoothstep(0.45, 0.3, h));
 }
 /* the sailboat in its own frame (x across, y up, z ahead; the waterline at y = 0): distance along rd and colour */
 vec4 arBoat(vec3 ro, vec3 rd, vec3 bp, vec2 hd) {
@@ -261,6 +262,7 @@ void main() {
     vec3 wcol = mix(vec3(0.30, 0.92, 0.86), vec3(0.04, 0.62, 0.80), smoothstep(0.3, 2.2, depth));
     wcol = mix(wcol, vec3(0.02, 0.20, 0.52), smoothstep(2.0, 6.0, depth)); // a sharp reef edge into deep blue
     wcol = mix(wcol, wcol * bed * 1.25, clear * 0.75);
+    wcol = mix(wcol, vec3(0.97, 0.94, 0.84), smoothstep(-0.07, -0.04, e)); // the beach: a band of constant field width
     wcol = mix(wcol, vec3(0.22, 0.48, 0.2), smoothstep(0.1, 0.2, e)); // a far minor island, past the march: flat in the haze
     float sh = 1.0 - 0.45 * smoothstep(0.64, 0.92, noise((p.xz + arSun().xz / arSun().y * AR_CLOUD) * 0.018 + vec2(uTime * 0.012, 3.0))); // one octave of arShadow: soft enough on water
     wcol *= sh;
@@ -277,7 +279,7 @@ void main() {
     // surf: a breaking line on the reef crest and a swash band on the beach
     float fz = noise(p.xz * 0.8 + vec2(uTime * 0.5, 0.0));
     float surf = exp(-pow((e + 0.3) / 0.05, 2.0)) * (0.55 + 0.6 * fz);
-    surf += smoothstep(-0.035, -0.005, e) * (0.55 + 0.45 * fz); // swash on the beach
+    surf += exp(-pow((e + 0.075) / 0.012, 2.0)) * (0.5 + 0.5 * fz); // swash where the beach meets the lagoon
     // the boat's wake: two Kelvin arms and a churned centre line behind the hull
     vec2 v = p.xz - bp.xz;
     float back = -dot(v, hd), acr = abs(dot(v, vec2(hd.y, -hd.x)));
@@ -301,7 +303,7 @@ void main() {
     float tc = (AR_CLOUD - ro.y) / rd.y;
     if (tc < tHit) {
       vec4 cl = arCloudCol(ro.xz + rd.xz * tc, rd, false);
-      col = mix(col, cl.rgb, cl.a * 0.75 * smoothstep(4.0, 20.0, tc));
+      col = mix(col, cl.rgb, cl.a * 0.45 * smoothstep(4.0, 20.0, tc)); // thin from above: the islands stay readable through them
     }
   }
   col *= 1.0 + 0.03 * uPulse;
