@@ -25,13 +25,26 @@ export interface AnalysisResponse {
   /** programme loudness in dB, null for silence */
   loudness: number | null;
   waveform: { binsPerSec: number; peaks: Float32Array; lows: Float32Array };
+  /** set when the analysis threw (e.g. out of memory on a very long file); the other fields are then empty */
+  error?: string;
 }
 
 self.onmessage = (e: MessageEvent<AnalysisRequest>) => {
   const { id, channels, sampleRate, skipBpm, skipKey } = e.data;
+  try {
+    analyse(id, channels, sampleRate, skipBpm, skipKey);
+  } catch (err) {
+    // always answer, or the waiting load / Automix would hang forever
+    const empty = { binsPerSec: 0, peaks: new Float32Array(0), lows: new Float32Array(0) };
+    const res: AnalysisResponse = { id, bpm: 0, firstBeat: 0, confidence: 0, key: null, loudness: null, waveform: empty, error: String((err as Error)?.message ?? err) };
+    (self as unknown as Worker).postMessage(res);
+  }
+};
+
+function analyse(id: number, channels: Float32Array[], sampleRate: number, skipBpm: boolean, skipKey: boolean): void {
   const waveform = computeWaveform(channels, sampleRate);
   const grid = skipBpm ? { bpm: 0, firstBeat: 0, confidence: 0 } : detectBeatGrid(channels, sampleRate);
   const k = skipKey ? null : detectKey(mixToMono(channels), sampleRate).key;
   const res: AnalysisResponse = { id, ...grid, key: k ? keyName(k) : null, loudness: loudnessDb(channels, sampleRate), waveform };
   (self as unknown as Worker).postMessage(res, [waveform.peaks.buffer, waveform.lows.buffer]);
-};
+}

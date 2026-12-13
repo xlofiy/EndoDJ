@@ -12,6 +12,8 @@ export class LoopLab {
   private preview: AudioBufferSourceNode | null = null;
   private previewGain: GainNode;
   previewing: string | null = null;
+  /** bumped by stopPreview, so a preview whose loop is still rendering does not start late */
+  private previewSeq = 0;
   onChange: (() => void) | null = null;
 
   constructor(private engine: AudioEngine) {
@@ -78,7 +80,17 @@ export class LoopLab {
     const wasThis = this.previewing === loopId;
     this.stopPreview();
     if (wasThis) return;
-    const buf = await this.buffer(loopId);
+    const seq = this.previewSeq;
+    this.previewing = loopId;
+    this.onChange?.();
+    let buf: AudioBuffer;
+    try {
+      buf = await this.buffer(loopId);
+    } catch (e) {
+      if (seq === this.previewSeq) this.stopPreview();
+      throw e;
+    }
+    if (seq !== this.previewSeq) return; // stopped or replaced while rendering
     const src = this.engine.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = (this.def(loopId)?.bpm ?? 0) > 0;
@@ -99,6 +111,7 @@ export class LoopLab {
   }
 
   stopPreview(): void {
+    this.previewSeq++;
     if (this.preview) {
       this.preview.onended = null;
       this.preview.stop();

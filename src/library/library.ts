@@ -403,10 +403,11 @@ export class Library {
     const p = this.playlist(id);
     const i = p?.cursor ?? 0;
     if (!p || i >= p.trackIds.length) return undefined;
+    const item = p.trackIds[i]; // read before the await: the queue may be edited meanwhile
     p.cursor = i + 1;
     await this.db.put('playlists', p);
     this.emit();
-    return p.trackIds[i];
+    return item;
   }
 
   /** items of the Automix queue that have not been played yet */

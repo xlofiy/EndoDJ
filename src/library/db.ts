@@ -53,6 +53,14 @@ export interface HistoryRecord {
 const DB_NAME = 'endodj';
 const DB_VERSION = 1;
 
+/** Resolves once a write transaction has committed (a quota failure only shows up as an abort). */
+function committed(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new DOMException('Transaction aborted', 'AbortError'));
+  });
+}
+
 function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
@@ -100,26 +108,29 @@ export class LibraryDB {
     return req(this.store(store).get(key) as IDBRequest<T | undefined>);
   }
 
-  async put(store: string, value: unknown, key?: IDBValidKey): Promise<void> {
-    await req(this.store(store, 'readwrite').put(value, key));
+  /** Run writes in one readwrite transaction; resolves when they are on disk. */
+  private async write(store: string, fn: (s: IDBObjectStore) => void): Promise<void> {
+    const tx = this.db.transaction(store, 'readwrite');
+    fn(tx.objectStore(store));
+    return committed(tx);
   }
 
-  async delete(store: string, key: IDBValidKey): Promise<void> {
-    await req(this.store(store, 'readwrite').delete(key));
+  put(store: string, value: unknown, key?: IDBValidKey): Promise<void> {
+    return this.write(store, (s) => s.put(value, key));
+  }
+
+  delete(store: string, key: IDBValidKey): Promise<void> {
+    return this.write(store, (s) => s.delete(key));
   }
 
   async putMany(store: string, values: unknown[]): Promise<void> {
     if (!values.length) return;
-    await new Promise<void>((resolve, reject) => {
-      const tx = this.db.transaction(store, 'readwrite');
-      const s = tx.objectStore(store);
+    await this.write(store, (s) => {
       for (const v of values) s.put(v);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
     });
   }
 
-  async add(store: string, value: unknown): Promise<void> {
-    await req(this.store(store, 'readwrite').add(value));
+  add(store: string, value: unknown): Promise<void> {
+    return this.write(store, (s) => s.add(value));
   }
 }

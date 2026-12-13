@@ -21,6 +21,13 @@ self.onmessage = (e: MessageEvent<LoopRenderRequest>) => {
     (self as unknown as Worker).postMessage({ id, channels: null, error: `Unknown loop ${loopId}` } satisfies LoopRenderResponse);
     return;
   }
-  const channels = renderLoop(def, sampleRate);
+  let channels: Float32Array[];
+  try {
+    channels = renderLoop(def, sampleRate);
+  } catch (err) {
+    // always answer: the main thread caches the pending promise
+    (self as unknown as Worker).postMessage({ id, channels: null, error: String((err as Error)?.message ?? err) } satisfies LoopRenderResponse);
+    return;
+  }
   (self as unknown as Worker).postMessage({ id, channels } satisfies LoopRenderResponse, channels.map((c) => c.buffer));
 };

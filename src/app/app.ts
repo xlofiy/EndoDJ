@@ -106,8 +106,8 @@ export class App {
     const channels: Float32Array[] = [];
     for (let c = 0; c < Math.min(2, buffer.numberOfChannels); c++) channels.push(buffer.getChannelData(c).slice());
     const req: AnalysisRequest = { id, channels, sampleRate: buffer.sampleRate, skipBpm, skipKey };
-    return new Promise((resolve) => {
-      this.jobs.set(id, resolve);
+    return new Promise((resolve, reject) => {
+      this.jobs.set(id, (r) => (r.error ? reject(new Error(r.error)) : resolve(r)));
       this.worker.postMessage(req, channels.map((c) => c.buffer));
     });
   }
@@ -163,6 +163,8 @@ export class App {
     const rec = this.library.tracks.get(trackId);
     if (!rec) return false;
     const seq = ++this.loadSeq[deckIndex];
+    const ejects = deck.ejects;
+    const current = () => seq === this.loadSeq[deckIndex] && ejects === deck.ejects; // not replaced or ejected meanwhile
     let buffer: AudioBuffer;
     let art: Artwork | null;
     let tags: Tags;
@@ -172,7 +174,7 @@ export class App {
       this.toast(`Could not load "${rec.title}": ${(e as Error).message}`, true);
       return false;
     }
-    if (seq !== this.loadSeq[deckIndex]) return false; // a newer load replaced this one
+    if (!current()) return false;
     // loading onto a playing deck replaces its track (it keeps playing until the new one is ready)
     if (deck.playing) deck.pause();
     const fromTags = !rec.tagged;
@@ -186,7 +188,7 @@ export class App {
     this.applyAutoGain(deckIndex, rec.loudness);
     if (art) {
       void coverBitmap(art).then((bmp) => {
-        if (seq === this.loadSeq[deckIndex]) deck.setArtwork(bmp);
+        if (current()) deck.setArtwork(bmp);
         else bmp?.close();
       });
     }
@@ -195,8 +197,14 @@ export class App {
     if (bpmKnown) deck.setAnalysis({ bpm: rec.bpm, firstBeat: rec.firstBeat }, null);
     const keyKnown = rec.key !== undefined;
     if (keyKnown) deck.setKey(parseKey(rec.key));
-    const res = await this.analyse(buffer, bpmKnown, keyKnown);
-    if (seq !== this.loadSeq[deckIndex]) return true;
+    let res: AnalysisResponse;
+    try {
+      res = await this.analyse(buffer, bpmKnown, keyKnown);
+    } catch (e) {
+      this.toast(`Could not analyse "${rec.title}": ${(e as Error).message}`, true);
+      return true; // the track is loaded and plays, just without a new grid / waveform
+    }
+    if (!current()) return true;
     deck.setAnalysis(bpmKnown ? null : { bpm: res.bpm, firstBeat: res.firstBeat }, res.waveform);
     const patch: Parameters<Library['update']>[1] = { duration: buffer.duration, ...this.extraPatch(rec, res.loudness, tags) };
     if (!loudnessKnown) this.applyAutoGain(deckIndex, res.loudness);
@@ -270,6 +278,8 @@ export class App {
     const def = this.looplab.def(loopId);
     if (!def) return false;
     const seq = ++this.loadSeq[deckIndex];
+    const ejects = deck.ejects;
+    const current = () => seq === this.loadSeq[deckIndex] && ejects === deck.ejects;
     let buffer: AudioBuffer;
     try {
       buffer = await this.looplab.buffer(loopId);
@@ -277,7 +287,7 @@ export class App {
       this.toast(`Could not load "${def.name}": ${(e as Error).message}`, true);
       return false;
     }
-    if (seq !== this.loadSeq[deckIndex]) return false;
+    if (!current()) return false;
     if (deck.playing) deck.pause();
     deck.load({ id: LOOP_PREFIX + loopId, title: def.name, artist: `${def.genre} · Loop Lab` }, buffer);
     this.loggedPlay[deckIndex] = null;
@@ -291,8 +301,8 @@ export class App {
     }
     // …and its key (key lock on, so tempo and key stay independent)
     if (other.playing && deck.key && other.effectiveKey) deck.keySyncTo(other);
-    const res = await this.analyse(buffer, true, true);
-    if (seq === this.loadSeq[deckIndex]) deck.setAnalysis(null, res.waveform);
+    const res = await this.analyse(buffer, true, true).catch(() => null);
+    if (res && current()) deck.setAnalysis(null, res.waveform);
     this.engine.fx.updateParams();
     return true;
   }

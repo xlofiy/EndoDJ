@@ -242,12 +242,15 @@ ipcMain.handle('endodj:visuals-open', (event, displayId) => {
   const display = screen.getAllDisplays().find((d) => d.id === displayId) ?? screen.getPrimaryDisplay();
   if (visualsWin && !visualsWin.isDestroyed()) visualsWin.close();
   const { x, y, width, height } = display.bounds;
-  visualsWin = createWindow({ x, y, width, height, title: 'EndoDJ Visuals', path: '/index.html?visuals=1' });
-  visualsWin.once('ready-to-show', () => {
-    visualsWin?.show();
-    visualsWin?.setFullScreen(true);
+  const win = createWindow({ x, y, width, height, title: 'EndoDJ Visuals', path: '/index.html?visuals=1' });
+  visualsWin = win;
+  win.once('ready-to-show', () => {
+    win.show();
+    win.setFullScreen(true);
   });
-  visualsWin.on('closed', () => {
+  // the window replaced above closes asynchronously: it must not clear or report on its successor
+  win.on('closed', () => {
+    if (visualsWin !== win) return;
     visualsWin = null;
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('endodj:visuals-closed');
   });

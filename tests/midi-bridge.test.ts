@@ -77,6 +77,13 @@ describe('native MIDI bridge', () => {
     expect(st.error).toMatch(/Close other DJ software/);
   });
 
+  it('does not report an unplugged port as open', () => {
+    const { b } = bridge(['DDJ-FLX2'], ['DDJ-FLX2']);
+    const st = b.open('DDJ-400');
+    expect(st.input).toBeNull();
+    expect(st.error).toMatch(/not connected/);
+  });
+
   it('reports a missing MIDI system instead of crashing', () => {
     const { b } = bridge([], []);
     b.lib = {

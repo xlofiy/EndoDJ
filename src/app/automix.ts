@@ -174,6 +174,7 @@ export class Automix {
     } catch {
       return; // a missing layer must not stop the mix
     }
+    if (!this.enabled) return; // Automix was switched off while the loop rendered
     const eng = this.app.engine;
     const ctx = eng.ctx;
     const bpm = lead.effectiveBpm > 0 ? lead.effectiveBpm : def.bpm;
@@ -252,6 +253,8 @@ export class Automix {
       }
       if (t >= 1 || !from.playing) {
         this.finishTransition();
+        // the blend ends before the track does: mark the rest as played, or a later tick would mix back into it
+        from.seek(from.duration);
         // the finished deck gets the next track right away, so it is clear what plays next
         if (this.queueLength() > 0) await this.loadNext(from);
       }
@@ -268,6 +271,7 @@ export class Automix {
         this.setEnabled(false);
         return;
       }
+      if (!this.enabled) return; // switched off while the track loaded
       eng.setCrossfader(target.index === 0 ? 0 : 1);
       eng.strips[target.index].set('volume', Math.max(eng.strips[target.index].values.volume, 0.8));
       target.play();

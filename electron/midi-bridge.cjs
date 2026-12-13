@@ -73,6 +73,11 @@ class MidiBridge {
     this.ports = this.list();
     const target = name === undefined ? pickController(this.ports.inputs) : name;
     if (!target) return this.state();
+    // RtMidi's openPortByName silently does nothing for a name it cannot find
+    if (!this.ports.inputs.includes(target)) {
+      this.ports.error = `“${target}” is not connected.`;
+      return this.state();
+    }
     try {
       const { Input, Output } = this.load();
       const input = new Input();

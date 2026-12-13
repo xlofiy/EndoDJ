@@ -120,6 +120,9 @@ export class Deck {
 
   // ------------------------------------------------------------------ loading
 
+  /** counts unload() calls, so a load still decoding can tell the deck was ejected meanwhile */
+  ejects = 0;
+
   get loaded(): boolean {
     return this.audio !== null;
   }
@@ -167,6 +170,7 @@ export class Deck {
   }
 
   unload(): void {
+    this.ejects++;
     this.setArtwork(null);
     this.send({ type: 'unload' });
     this.track = null;
