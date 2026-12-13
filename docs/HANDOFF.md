@@ -148,7 +148,27 @@ FX → history → automix crossfade), with no console errors:
   Eclipse, Chrome Ripple, Dewdrop, Green Core, Tower Ascent, Oceanscraper, Sliced Globe. The `SCENES` order
   alternates composition and light/dark, since the auto-changer plays it in order. GLSL must stay ASCII
   (some drivers reject other bytes even in comments). Known: in Calm mode the beat-phase scenes (Dolphin Bay,
-  Tower Ascent, Oceanscraper, Sliced Globe) ease less smoothly because the pulse is scaled ×0.3.
+  Tower Ascent, Oceanscraper, Sliced Globe) ease less smoothly because the pulse is scaled ×0.3 (fixed in 15).
+- **Session 15** (swarm: 2 bug hunts, 2 optimisers, 2 scene builders, 1 icon designer):
+  - Menu dead after the first scene change: the crossfade's z-index 1 canvas covered the HUD; `.viz-hud` (and
+    the second-screen bar/caption) now sit at z-index 2, canvases are `pointer-events: none`.
+  - Render height capped at 720 lines (`MAX_LINES` in stage.ts) before the adaptive scale.
+  - User direction: no light source may follow the beat (sun, flare, glints, windows, cores); the beat is one
+    smooth swell of a few percent, continuous in Calm. All 29 scenes follow it.
+  - Speed (SwiftShader ms, 640x360): Bryce 373→28, Eco City 167→43, Harmony Glass 167→34, Floating Islands
+    157→50, Aero Reef 135→35, Bubble Meadow 135→41, Aurora 112→44, Inside the Computer 84→22, Oceanscraper
+    72→29, Green Core 60→23. Tricks: exact box hits per grid cell instead of sphere tracing, march only inside
+    the height band where geometry can be, `fbm3` in loops, bounding tests, fewer samples. Not measured on a GPU.
+  - 6 new perspective-led Bryce scenes (inspired by frutigeraeroarchive.org Vista/blue_and_green galleries):
+    Alpine Mirror, Archipelago, Mesa Pool, Cloud Sea, Primitive Shore, Glass Canyon (~25-45 ms). Each eases
+    between 2-3 framings (wide skim, telephoto, god's-eye tilt, dolly zoom). 29 scenes total.
+  - New app icon (build/icon.svg/png, public/orb.svg shared by favicon and in-app `.orb`): glossy aqua record.
+  - Engine fixes: eject during load, analysis worker always answers, Automix tail replay at end of queue,
+    Automix off mid-load, IndexedDB writes resolve on commit, visuals window reopen, MIDI unplugged port.
+  - UI fixes: Automix "Load set…" worked once; deck controls covered at 1024-1199 px; Enter on focused buttons.
+  - Open: after using a `<select>` it keeps focus, so V/deck shortcuts are ignored until you click elsewhere
+    (deliberate typing protection; product decision). Harmony Glass, Aero Reef, Mesa Pool, Cloud Sea, Glass
+    Canyon, Aurora, Bubble Meadow, Eco City, Floating Islands are still 34-50 ms in SwiftShader.
 - **Fixes**: BPM low-band ripple (40-60 Hz kicks could pull the tempo to 3/4); a track loaded while
   background analysis ran lost its beat grid; Web Audio low/high-pass Q is in dB.
 
