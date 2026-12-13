@@ -14,6 +14,8 @@ export type { VizBeat };
 
 export const VIZ_MODES: { id: VizMode; name: string }[] = SCENES.map((s) => ({ id: s.id, name: s.name }));
 export const isVizMode = (m: unknown): m is VizMode => SCENES.some((s) => s.id === m);
+/** render height cap in pixels (the soft upscale is part of the look, like a 90s screensaver) */
+const MAX_LINES = 720;
 const sceneOf = (id: VizMode): Scene => SCENES.find((s) => s.id === id) ?? SCENES[0];
 
 interface Layer {
@@ -126,8 +128,10 @@ export class VizStage {
 
   private render(layer: Layer, f: VizFrame, beat: VizBeat | null): void {
     const c = layer.canvas;
-    const w = Math.max(1, Math.round(c.clientWidth * this.scale));
-    const h = Math.max(1, Math.round(c.clientHeight * this.scale));
+    // at most MAX_LINES tall, scaled up by the browser: a 4K monitor costs no more than a laptop
+    const k = this.scale * Math.min(1, MAX_LINES / Math.max(1, c.clientHeight));
+    const w = Math.max(1, Math.round(c.clientWidth * k));
+    const h = Math.max(1, Math.round(c.clientHeight * k));
     if (c.width !== w || c.height !== h) {
       c.width = w;
       c.height = h;

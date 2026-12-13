@@ -30,12 +30,12 @@ float fbm(vec2 p) {
   return v;
 }
 vec3 sunDir() { return normalize(vec3(-0.4, 0.35 + 0.05 * sin(uTime * 0.05), 0.8)); }
-/* Frutiger Aero sky: deep blue zenith, cyan middle, pale horizon, warm sun with a beat glow */
+/* Frutiger Aero sky: deep blue zenith, cyan middle, pale horizon, warm sun (steady: a sun that pulses with the beat looks wrong) */
 vec3 aeroSky(vec3 rd) {
   float y = max(rd.y, 0.0);
   vec3 col = mix(vec3(0.78, 0.93, 1.0), vec3(0.06, 0.38, 0.86), pow(y, 0.55));
   float s = max(dot(rd, sunDir()), 0.0);
-  col += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * 5.0 + pow(s, 14.0) * 0.35 * (1.0 + uPulse));
+  col += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * 5.0 + pow(s, 14.0) * 0.35);
   return col;
 }
 /* soft cloud layer on a plane high above */
