@@ -222,6 +222,17 @@ function libraryFlowSvg(): string {
   return svg(620, 150, s);
 }
 
+function spotifySvg(): string {
+  let s = box(10, 40, 120, 44, 'Spotify playlist');
+  s += box(160, 40, 120, 44, 'Names + lengths');
+  s += box(310, 10, 130, 44, 'Your file ✓', C.grass);
+  s += box(310, 70, 130, 44, 'missing', C.red);
+  s += box(470, 10, 140, 44, 'Playlist / Automix', C.amber);
+  s += arrow(132, 62, 158, 62) + arrow(282, 55, 308, 35) + arrow(282, 70, 308, 90) + arrow(442, 32, 468, 32);
+  s += t(310, 140, 'Metadata only: Spotify audio is never played, recorded or analysed', C.muted, 'font-size="11"');
+  return svg(620, 150, s);
+}
+
 function routingSvg(): string {
   const rows: [string, string, string][] = [
     ['Stereo', 'Master → speakers (1/2)', 'no separate cue'],
@@ -486,6 +497,24 @@ export const GUIDES: Guide[] = [
       <li><b>Save set</b> keeps the queue as a playlist; <b>Load set</b> puts a saved set back in the queue.</li>
       <li>History lists everything you played this session. Export it as your setlist.</li>
       <li>The <b>Layout</b> button (top bar) or the bar above the song list gives the list more room.</li>
+    </ul>`,
+  },
+  {
+    id: 'spotify',
+    title: 'Spotify playlists → your files',
+    target: '#lib-sidebar [data-view="__spotify__"]',
+    figure: spotifySvg,
+    caption: 'Spotify tells EndoDJ which songs; your own files play them.',
+    body: `<ul>
+      <li><b>Spotify</b> (left column) lists your Spotify playlists. Pick one and every song shows the matching file
+        in your library, or <b>missing</b>. Type in the search box and press <b>Enter</b> to search Spotify songs.</li>
+      <li><b>Add matches to a new playlist</b> or <b>to the Automix queue</b>; <b>Copy missing list</b> copies the
+        songs you still need to buy or download, one “Artist - Title” per line.</li>
+      <li>Matching uses title, artist and length. It ignores “Original Mix”, “Radio Edit”, “Remastered” and
+        “feat.”, but a remix, live or extended version only matches that version: no match is better than a wrong one.</li>
+      <li>Setup once (Settings → General → Spotify): create a free app at developer.spotify.com/dashboard, add the
+        Redirect URI shown, paste the Client ID and press Connect. <b>Disconnect</b> deletes the stored login.</li>
+      <li>EndoDJ never plays, records or analyses Spotify audio: Spotify does not allow DJ or mixing apps to use it.</li>
     </ul>`,
   },
   {

@@ -41,6 +41,10 @@ contextBridge.exposeInMainWorld('endodjNative', {
       return () => ipcRenderer.removeListener('endodj:midi-ports', fn);
     },
   },
+  spotify: {
+    /** opens Spotify's login in the browser; @returns {Promise<{query: string, redirectUri: string}>} */
+    authorize: (url) => ipcRenderer.invoke('endodj:spotify-auth', url),
+  },
   updates: {
     /** @returns {Promise<{status, version, percent, error, current}>} */
     state: () => ipcRenderer.invoke('endodj:update-state'),

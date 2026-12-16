@@ -15,6 +15,7 @@ const { pathToFileURL } = require('node:url');
 const { AUDIO_EXTENSIONS, isAudioPath, isInside, mayRead } = require('./paths.cjs');
 const { autoUpdater } = require('electron-updater');
 const { MidiBridge } = require('./midi-bridge.cjs');
+const spotifyAuth = require('./spotify-auth.cjs');
 
 const ORIGIN = 'app://endodj';
 const DIST = path.join(__dirname, '..', 'dist');
@@ -217,6 +218,13 @@ ipcMain.on('endodj:midi-send', (event, bytes) => {
   if (fromOurPage(event)) midi.sendOut(bytes);
 });
 app.on('before-quit', () => midi.dispose());
+
+// ------------------------------------------------------------------ Spotify login (metadata only)
+
+ipcMain.handle('endodj:spotify-auth', (event, url) => {
+  if (!fromOurPage(event)) throw new Error('Not allowed');
+  return spotifyAuth.authorize(url, { openExternal: (u) => shell.openExternal(u) });
+});
 
 // ------------------------------------------------------------------ visuals on another monitor
 

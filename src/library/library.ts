@@ -69,6 +69,8 @@ interface NativeAPI {
     onClosed(cb: () => void): () => void;
   };
   readFile(path: string): Promise<ArrayBuffer>;
+  /** Spotify login through the system browser and a loopback redirect (desktop app) */
+  spotify?: { authorize(url: string): Promise<{ query: string; redirectUri: string }> };
 }
 export const native: NativeAPI | undefined = (window as unknown as { endodjNative?: NativeAPI }).endodjNative;
 

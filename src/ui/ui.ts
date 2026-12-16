@@ -1056,6 +1056,8 @@ export class UI {
       <div class="field"><span>Performance</span><label class="inline"><input type="checkbox" id="pref-lowfx" ${p.lowFx ? 'checked' : ''}/> reduce visual effects (for older laptops)</label></div>
       <h3>Library</h3>
       <div class="field"><span>Tracks</span><span>${this.app.library.tracks.size}</span></div>
+      <h3>Spotify</h3>
+      <div id="sp-settings"></div>
       <h3>Updates</h3>
       ${
         native
@@ -1066,6 +1068,7 @@ export class UI {
           : '<p class="muted">You are running the web version: reload the page to get the latest build.</p>'
       }
       <p class="muted">New here? Open the <b>Guides</b> tab for a walk-through of every part of EndoDJ.</p>`;
+    this.library.spotify.renderSetup($('#sp-settings', body));
     const theme = $<HTMLSelectElement>('#pref-theme', body);
     theme.value = p.theme;
     theme.onchange = () => this.setPrefs({ theme: theme.value as Prefs['theme'] });

@@ -200,6 +200,38 @@ FX → history → automix crossfade), with no console errors:
   tempo 80–175 has an Aero drum loop within 15 % via `syncTempo`; renders cached per loop (loops suite 52 s → 29 s).
   Not checked by ear. Automix layers (`startLayer`) still use raw `playbackRate` (no half/double time, no key shift).
 
+## Spotify import (metadata only)
+- **What:** Library → **Spotify** lists the user's playlists (`GET /me/playlists`, 50 per page) and searches songs
+  (`GET /search?type=track`, 10 per page: the current maximum). A playlist's songs (`GET /playlists/{id}/items`, 100
+  per page, rows are `item`, or `track` before the February 2026 rename) are matched to the user's **own** files;
+  matches go to a new playlist or the Automix queue, "Copy missing list" copies `Artist - Title` lines.
+- **Audio is never used.** EndoDJ never streams, plays, records or analyses Spotify audio, and never reads
+  `preview_url`: the Spotify Developer Policy says "Do not permit any device or system to segue, mix, re-mix, or
+  overlap any Spotify Content with any other audio content", and the audio is DRM-protected. Spotify metadata is kept
+  in memory only; each song links back to Spotify (policy: metadata must link to the Spotify Service).
+- **Code:** `src/library/spotify-match.ts` (pure, tested: normalise, version-aware title cleaning, index by title,
+  artist/length checks, correct over greedy), `src/library/spotify.ts` (PKCE, token refresh, paging, error texts;
+  `fetch`/storage injected, tested with mocks), `electron/spotify-auth.cjs` (loopback login, tested),
+  `src/ui/spotify-view.ts` (view + setup panel, also in Settings → General).
+- **Auth:** Authorization Code with PKCE, no client secret; the user's own Client ID; scopes `playlist-read-private
+  playlist-read-collaborative` (Liked Songs not added). Desktop: redirect `http://127.0.0.1:43821/callback`
+  (`DESKTOP_REDIRECT`; Spotify allows http only on loopback IPs, never `localhost`); main opens the system browser and
+  answers one `/callback` with the right `state` on a 127.0.0.1-only server (falls back to a free port: PKCE accepts
+  any loopback port on a registered path), 5 min timeout. Browser build: redirect back to `origin + pathname`, so
+  open the dev server at `http://127.0.0.1:5173/`, not localhost (`npm run dev -- --host 127.0.0.1` if Vite
+  listens on `::1` only). Tokens in localStorage (`endodj.spotify.tokens`),
+  refreshed before expiry (rotated refresh tokens kept); `invalid_grant` / repeated 401 clear them; Disconnect deletes them.
+- **Setup (user):** developer.spotify.com/dashboard → Create app (Web API) → add the Redirect URI shown in EndoDJ →
+  paste the Client ID in Settings → General → Spotify → Connect. Personal-tier apps: the owner needs Premium, other
+  accounts go on the app's User Management allowlist (else 403 "user may not be registered", shown as such).
+  Spotify's own editorial playlists return 404 to apps (shown as such). 429: shows Retry-After only if the browser can
+  read it (Spotify's CORS headers did not expose it in a probe), else "try again in a minute"; `QUOTA_EXCEEDED` is named.
+  Matches are recomputed (at most every 2 s) when the library changes, e.g. as background analysis fills in lengths/tags.
+- **Verified:** unit tests; headless Chromium against mocked Spotify endpoints (redirect login, 150-song playlist
+  over two pages, matches, new playlist, Automix queue, missing list, 404, 429, search paging, Disconnect).
+  **A real Spotify login was never done** (no Client ID in the build environment), nor the desktop loopback login
+  inside Electron.
+
 ## DDJ-FLX2 facts (from the official manual DRI1917A, downloaded from downloads.support.alphatheta.com)
 - Per deck: jog (top = scratch, outer = bend, SHIFT + top = search), 8 pads, SHIFT, CUE (SHIFT = start),
   PLAY/PAUSE, BEAT SYNC (SHIFT + BEAT SYNC → pads 1-4 pick Hot Cue / Pad FX / Beat Loop / Sampler), TEMPO.
@@ -286,10 +318,12 @@ These are the contract between MIDI, keyboard and UI (`App.handleControl`).
   exports still import. Import validates every entry (`parseMappingFile`).
 - **Soft takeover** (Controller settings, off by default): knobs/faders wait until they reach the on-screen value.
 - **Presets:** only from the manufacturer's official MIDI implementation document, recorded in
-  `presets.ts`. The Pioneer/AlphaTheta "List of MIDI Messages" PDFs redirect to support.pioneerdj.com /
-  support.alphatheta.com, which the build environment cannot reach (proxy 403), and the manuals on
-  downloads.support.alphatheta.com do not contain MIDI numbers. So the DDJ-FLX2 is still the only preset
-  (**unverified on hardware**). To add one: allow those hosts (or attach the PDF), add an entry with
+  `presets.ts`. The Pioneer/AlphaTheta "List of MIDI Messages" PDFs are only on support.alphatheta.com
+  (support.pioneerdj.com, docs.pioneerdj.com and pioneerdj.com/-/media links all redirect there). With the
+  proxy allowing it, that site's own CloudFront still answers `403 Request blocked` to scripted clients
+  (checked 2026-12-16), and the manuals on downloads.support.alphatheta.com only point to the list
+  (e.g. DDJ-FLX4 DRI1804A p. 161) without MIDI numbers. So the DDJ-FLX2 is still the only preset
+  (**unverified on hardware**). To add one: attach the PDF (downloaded in a browser), add an entry with
   `source` and `verified: false`. Do not copy Mixxx or other GPL mappings.
 - One controller at a time (native bridge and Web MIDI both open a single input).
 

@@ -12,6 +12,7 @@ import { AUTOMIX_ID, HISTORY_ID, Library } from '../library/library';
 import { folderTree, inFolder, type Folder } from '../library/folders';
 import { isFiltering, matchesFilter, NO_FILTER, type TrackFilter } from '../library/filters';
 import { keyName } from '../audio/key';
+import { SpotifyView, SPOTIFY_VIEW } from './spotify-view';
 
 export const LOOPLAB_VIEW = '__looplab__';
 /** view id prefix for a music sub-folder */
@@ -95,11 +96,17 @@ export class LibraryView {
 
   private wrap = el('#lib-table-wrap');
   private tbody = el('#lib-table tbody');
+  readonly spotify: SpotifyView;
 
   constructor(
     private app: App,
     private toast: (m: string, e?: boolean) => void,
-  ) {}
+  ) {
+    this.spotify = new SpotifyView(app, toast, () => {
+      this.view = SPOTIFY_VIEW;
+      this.render();
+    });
+  }
 
   /** Suggestions tab of the Automix view */
   private get suggesting(): boolean {
@@ -120,7 +127,7 @@ export class LibraryView {
 
   /** the song list is on screen (not Loop Lab) */
   get listVisible(): boolean {
-    return this.view !== LOOPLAB_VIEW;
+    return this.view !== LOOPLAB_VIEW && this.view !== SPOTIFY_VIEW;
   }
 
   get rowIds(): string[] {
@@ -211,8 +218,12 @@ export class LibraryView {
     const search = el<HTMLInputElement>('#lib-search');
     search.oninput = () => {
       this.search = search.value.trim().toLowerCase();
-      this.schedule();
+      if (this.view !== SPOTIFY_VIEW) this.schedule();
     };
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && this.view === SPOTIFY_VIEW) void this.spotify.search(search.value);
+    });
+    void this.spotify.init();
     const folderBtn = el('#add-folder-btn');
     if (!Library.canPickFolders) folderBtn.title = 'Needs Chrome, Edge or the desktop app — use "Add files" instead';
     folderBtn.onclick = async () => {
@@ -302,12 +313,18 @@ export class LibraryView {
     this.renderToolbar();
     this.renderSubbar();
     const isLoopLab = this.view === LOOPLAB_VIEW;
-    el('#lib-table-wrap').hidden = isLoopLab;
+    const isSpotify = this.view === SPOTIFY_VIEW;
+    el('#lib-table-wrap').hidden = isLoopLab || isSpotify;
     el('#looplab').hidden = !isLoopLab;
-    el('#lib-filter').hidden = isLoopLab;
-    el<HTMLInputElement>('#lib-search').placeholder = isLoopLab ? 'Search loops…' : 'Search title, artist, BPM…';
+    el('#spotify').hidden = !isSpotify;
+    el('#lib-filter').hidden = isLoopLab || isSpotify;
+    el<HTMLInputElement>('#lib-search').placeholder = isLoopLab ? 'Search loops…' : isSpotify ? 'Search Spotify songs, press Enter…' : 'Search title, artist, BPM…';
     if (isLoopLab) {
       this.renderLoopLab();
+      return;
+    }
+    if (isSpotify) {
+      this.spotify.render();
       return;
     }
     this.rows = this.computeRows();
@@ -344,6 +361,7 @@ export class LibraryView {
     side.innerHTML =
       item('all', 'All tracks', lib.tracks.size, false) +
       item(LOOPLAB_VIEW, 'Loop Lab', LOOPS.length, false) +
+      item(SPOTIFY_VIEW, 'Spotify', this.spotify.api.connected ? '' : 'set up', false) +
       item(HISTORY_ID, 'History', lib.sessionHistory().length, false) +
       (folders.length ? '<div class="label group folders-head">Folders<button id="rescan" title="Look for new files and sub-folders">⟳</button></div>' : '') +
       folders.map((f) => item(FOLDER + f.path, f.name, f.count, false, f.depth)).join('') +
@@ -630,7 +648,7 @@ export class LibraryView {
     const lib = this.app.library;
     const exp = el('#lib-export');
     const playlist = lib.playlist(this.view);
-    if (this.view === LOOPLAB_VIEW) {
+    if (this.view === LOOPLAB_VIEW || this.view === SPOTIFY_VIEW) {
       exp.innerHTML = '';
       return;
     }
