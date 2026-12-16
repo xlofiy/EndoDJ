@@ -3,8 +3,10 @@
  * Desktop app: native MIDI through the main process (see electron/midi-bridge.cjs).
  * Browser: Web MIDI.
  */
-import { describeMidi, MidiMapper, type ControlEvent, type MidiBinding } from './mapping';
+import { describeMidi, MidiMapper, type ControlEvent, type ControlKind, type MidiBinding } from './mapping';
 import { ddjFlx2Bindings, DDJ_FLX2_NAME_PATTERN } from './ddj-flx2';
+import { deviceKey, parseMappingFile, serializeMapping, SoftTakeover } from './learn';
+import { presetFor, type ControllerPreset } from './presets';
 import { native, type NativeMidiState } from '../library/library';
 
 export interface MidiPort {
@@ -14,6 +16,28 @@ export interface MidiPort {
 
 const STORAGE_KEY = 'endodj.midi.bindings.v1';
 const XFADE_FIX_KEY = 'endodj.midi.xfadeFix';
+/** per-device mappings: key + deviceKey(port name) */
+const DEVICE_KEY = 'endodj.midi.bindings.v2:';
+const SOFT_KEY = 'endodj.midi.softTakeover';
+/** learn bursts end this long after the last message (a single knob tick, a 7-bit fader) */
+const LEARN_SETTLE_MS = 600;
+
+function load(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export class MidiController {
   readonly mapper: MidiMapper;
@@ -32,9 +56,44 @@ export class MidiController {
   onTest: ((raw: Uint8Array, events: ControlEvent[]) => void) | null = null;
   onChange: (() => void) | null = null;
   error = '';
+  /** storage key of the device whose mapping is loaded ('' = none connected yet: FLX2 defaults) */
+  device = '';
+  /** built-in preset for the connected device (null = unknown board: MIDI Learn) */
+  preset: ControllerPreset | null = presetFor('DDJ-FLX2');
+  /** soft-takeover: knobs wait until the hardware reaches the app value (needs `valueOf`) */
+  softTakeover = load(SOFT_KEY) === '1';
+  /** the app's current 0..1 value of a knob control (set by the UI) */
+  valueOf: ((control: string) => number | undefined) | null = null;
+  private soft = new SoftTakeover();
+  private learnTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     this.mapper = new MidiMapper(MidiController.loadBindings());
+  }
+
+  setSoftTakeover(on: boolean): void {
+    this.softTakeover = on;
+    this.soft.reset();
+    store(SOFT_KEY, on ? '1' : null);
+  }
+
+  /** Load the mapping for a newly selected port: saved → (FLX2 / unknown: older global mapping) → preset → empty. */
+  private useDevice(portName: string | undefined): void {
+    const dev = portName ? deviceKey(portName) : '';
+    if (dev === this.device) return;
+    this.device = dev;
+    this.preset = portName ? presetFor(portName) : presetFor('DDJ-FLX2');
+    this.soft.reset();
+    if (!dev) return;
+    let bindings: MidiBinding[] | null = null;
+    try {
+      const saved = load(DEVICE_KEY + dev);
+      if (saved) bindings = parseMappingFile(saved).bindings;
+    } catch {
+      /* corrupt → fall through */
+    }
+    if (!bindings && (!this.preset || this.preset.id === 'ddj-flx2') && load(STORAGE_KEY)) bindings = MidiController.loadBindings();
+    this.mapper.setBindings(bindings ?? this.preset?.bindings() ?? []);
   }
 
   static loadBindings(): MidiBinding[] {
@@ -69,35 +128,43 @@ export class MidiController {
   }
 
   saveBindings(): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.mapper.getBindings()));
-    } catch {
-      /* storage unavailable */
-    }
+    if (this.device) store(DEVICE_KEY + this.device, JSON.stringify(this.mapper.getBindings()));
+    else store(STORAGE_KEY, JSON.stringify(this.mapper.getBindings()));
   }
 
+  /** Back to the device's preset (no device: DDJ-FLX2 default; unknown device: empty, use Learn). */
   resetBindings(): void {
-    this.mapper.setBindings(ddjFlx2Bindings());
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
+    this.mapper.setBindings(this.device ? (this.preset?.bindings() ?? []) : ddjFlx2Bindings());
+    store(this.device ? DEVICE_KEY + this.device : STORAGE_KEY, null);
+    // the FLX2 also used the older global mapping: drop it so the reset sticks
+    if (this.preset?.id === 'ddj-flx2') store(STORAGE_KEY, null);
     this.onChange?.();
   }
 
   importBindings(json: string): void {
-    const parsed = JSON.parse(json) as MidiBinding[];
-    if (!Array.isArray(parsed) || parsed.some((b) => typeof b.control !== 'string' || typeof b.number !== 'number')) {
-      throw new Error('Not a valid EndoDJ mapping file.');
-    }
-    this.mapper.setBindings(parsed);
+    this.mapper.setBindings(parseMappingFile(json).bindings);
     this.saveBindings();
     this.onChange?.();
   }
 
   exportBindings(): string {
-    return JSON.stringify(this.mapper.getBindings(), null, 2);
+    return serializeMapping(this.input?.name, this.mapper.getBindings());
+  }
+
+  /** Arm MIDI Learn for an app control; `done` runs once the binding is saved. */
+  learn(control: string, kind: ControlKind, done: (b: MidiBinding) => void): void {
+    clearTimeout(this.learnTimer);
+    this.mapper.startLearn(control, kind, (b) => {
+      clearTimeout(this.learnTimer);
+      this.saveBindings();
+      done(b);
+      this.onChange?.();
+    });
+  }
+
+  cancelLearn(): void {
+    clearTimeout(this.learnTimer);
+    this.mapper.cancelLearn();
   }
 
   get supported(): boolean {
@@ -139,6 +206,7 @@ export class MidiController {
     this.nativeState = st;
     this.error = st.error ?? '';
     this.input = st.input ? { id: st.input, name: st.input } : null;
+    this.useDevice(st.input ?? undefined);
     this.output = st.output ? { id: st.output, name: st.output } : null;
     this.onChange?.();
   }
@@ -154,7 +222,8 @@ export class MidiController {
 
   private autoSelect(): void {
     const ins = this.inputs();
-    const pick = ins.find((i) => DDJ_FLX2_NAME_PATTERN.test(i.name)) ?? ins.find((i) => /DDJ/i.test(i.name)) ?? ins[0];
+    const pick =
+      ins.find((i) => DDJ_FLX2_NAME_PATTERN.test(i.name)) ?? ins.find((i) => presetFor(i.name)) ?? ins.find((i) => /DDJ/i.test(i.name)) ?? ins[0];
     void this.selectInput(pick?.id ?? '');
   }
 
@@ -173,6 +242,7 @@ export class MidiController {
     }
     this.input = this.webInput ? { id: this.webInput.id, name: this.webInput.name ?? this.webInput.id } : null;
     this.output = this.webOutput ? { id: this.webOutput.id, name: this.webOutput.name ?? '' } : null;
+    this.useDevice(this.input?.name);
     this.onChange?.();
   }
 
@@ -183,14 +253,19 @@ export class MidiController {
       if (this.monitorLog.length > 200) this.monitorLog.shift();
       this.onChange?.();
     }
-    const wasLearning = this.mapper.learning;
+    const wasLearning = !!this.mapper.learning;
     const events = this.mapper.handle(data);
-    if (this.onTest) this.onTest(data, events);
-    else for (const ev of events) this.onEvent?.(ev);
-    if (wasLearning && !this.mapper.learning) {
-      this.saveBindings();
-      this.onChange?.();
+    if (wasLearning && this.mapper.learning) {
+      // burst still open (e.g. a 7-bit fader): settle shortly after the last message
+      clearTimeout(this.learnTimer);
+      this.learnTimer = setTimeout(() => this.mapper.finishLearn(), LEARN_SETTLE_MS);
     }
+    if (this.onTest) this.onTest(data, events);
+    else
+      for (const ev of events) {
+        if (ev.kind === 'knob' && this.softTakeover && !this.soft.accept(ev.control, ev.value, this.valueOf?.(ev.control))) continue;
+        this.onEvent?.(ev);
+      }
   }
 
   setLed(control: string, on: boolean): void {

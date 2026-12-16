@@ -251,7 +251,9 @@ Nothing below has been tested on the physical controller yet:
 | `src/library/*` | IndexedDB, library model, export formats (tested) |
 | `src/midi/mapping.ts` | MIDI → control engine, 14-bit, jog decoding, MIDI Learn (tested) |
 | `src/midi/ddj-flx2.ts` | Default DDJ-FLX2 mapping (**unverified on hardware**) |
-| `src/midi/midi.ts` | MIDI device handling (native bridge in the desktop app, else Web MIDI), persistence |
+| `src/midi/midi.ts` | MIDI device handling (native bridge in the desktop app, else Web MIDI), per-device mappings |
+| `src/midi/learn.ts` | Generic MIDI Learn detection (14-bit, relative styles), mapping files, soft-takeover, learnable controls (tested) |
+| `src/midi/presets.ts` | Built-in controller presets picked by port name, each with its source document |
 | `src/ui/*` | DOM UI, library/Loop Lab view, canvas waveform + platter renderers, prefs |
 | `src/loops/*` | Loop Lab synthesis, catalogue, worker, runtime |
 | `electron/*` | Desktop app main process, preload, file-access rules, native MIDI bridge |
@@ -263,6 +265,27 @@ volume,trim,eqHigh,eqMid,eqLow,filter,pfl,load,loopIn,loopOut,reloop,loopHalve,l
 nudgeDown,nudgeUp,beatjumpBack,beatjumpFwd,hotcueN,hotcueClearN,beatloopN,beatjumpN,samplerN}`,
 `mixer.crossfader`, `browser.{scroll,push}`, `fx.{toggle,beatDown,beatUp,next,level}`.
 These are the contract between MIDI, keyboard and UI (`App.handleControl`).
+
+## Other MIDI controllers (generic Learn + presets)
+- **Any board:** Controller settings → Learn next to a control, then press / move it. Learn takes a short
+  burst: CC n followed by CC n+32 (n < 32) becomes a 14-bit MSB/LSB binding; for jogs/browse the values
+  pick the encoding (near 64 → 64-centred `jog`, near 1/127 → two's complement `encoder`); a single
+  7-bit message settles after 600 ms. Learn SHIFT first, then hold it while learning: the binding gets
+  `shift: true` (software shift layer). Unflagged bindings fire in any shift state, so hardware-shift
+  boards (FLX2) are unchanged. Not supported: sign-bit relative encoders, pitch-bend faders, SysEx.
+- **Per device:** mappings are stored under `endodj.midi.bindings.v2:<normalised port name>`. Load order:
+  saved → (FLX2 or unknown board: the older global `endodj.midi.bindings.v1`, incl. its crossfader
+  migration) → preset → empty (Learn). No device connected: the FLX2 defaults, as before.
+- **Export/Import:** `{ format: "endodj-mapping", version: 2, device, bindings }`; bare arrays from older
+  exports still import. Import validates every entry (`parseMappingFile`).
+- **Soft takeover** (Controller settings, off by default): knobs/faders wait until they reach the on-screen value.
+- **Presets:** only from the manufacturer's official MIDI implementation document, recorded in
+  `presets.ts`. The Pioneer/AlphaTheta "List of MIDI Messages" PDFs redirect to support.pioneerdj.com /
+  support.alphatheta.com, which the build environment cannot reach (proxy 403), and the manuals on
+  downloads.support.alphatheta.com do not contain MIDI numbers. So the DDJ-FLX2 is still the only preset
+  (**unverified on hardware**). To add one: allow those hosts (or attach the PDF), add an entry with
+  `source` and `verified: false`. Do not copy Mixxx or other GPL mappings.
+- One controller at a time (native bridge and Web MIDI both open a single input).
 
 ## Design rules
 - Keep DSP / math / mapping logic in **pure modules** with unit tests; keep Web Audio / DOM glue thin.

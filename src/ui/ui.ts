@@ -8,7 +8,7 @@ import { BEAT_FRACTIONS, EFFECT_TYPES, type EffectType } from '../audio/effects'
 import { PARTS, type Part } from '../audio/parts';
 import { meterLevel, type FxTarget, type OutputMode } from '../audio/engine';
 import { tapBpm, type CrossfaderCurve } from '../audio/mixmath';
-import { ddjFlx2Bindings } from '../midi/ddj-flx2';
+import { learnableControls } from '../midi/learn';
 import { describeMidi, type ControlKind, type MidiBinding } from '../midi/mapping';
 import { download, esc, LibraryView } from './library-view';
 import { PlatterView } from './platter-view';
@@ -110,6 +110,14 @@ export class UI {
     this.buildDialogs();
     this.bindKeyboard();
     // the monitor can receive hundreds of messages a second (jog wheels): redraw once per frame
+    // soft-takeover reads the app's value of a knob control (0..1, same scale MIDI sets)
+    const strip = { volume: 'volume', trim: 'trim', eqHigh: 'high', eqMid: 'mid', eqLow: 'low', filter: 'filter' } as const;
+    this.app.midi.valueOf = (control) => {
+      if (control === 'mixer.crossfader') return this.app.engine.crossfader;
+      const m = /^deck([12])\.(\w+)$/.exec(control);
+      const k = m && strip[m[2] as keyof typeof strip];
+      return k ? (this.app.engine.strips[+m![1] - 1].values[k] as number) : undefined;
+    };
     let midiFrame = false;
     this.app.midi.onChange = () => {
       if (midiFrame) return;
@@ -730,16 +738,8 @@ export class UI {
 
   private learnableControls(): { control: string; kind: ControlKind }[] {
     const seen = new Map<string, ControlKind>();
-    for (const b of ddjFlx2Bindings()) if (!seen.has(b.control)) seen.set(b.control, b.kind);
+    for (const c of learnableControls()) seen.set(c.control, c.kind);
     for (const b of this.app.midi.mapper.getBindings()) if (!seen.has(b.control)) seen.set(b.control, b.kind);
-    for (const n of [1, 2]) {
-      seen.set(`deck${n}.nudgeDown`, 'button');
-      seen.set(`deck${n}.nudgeUp`, 'button');
-      seen.set(`deck${n}.beatjumpBack`, 'button');
-      seen.set(`deck${n}.beatjumpFwd`, 'button');
-      for (const k of ['keyDown', 'keyUp', 'keyReset', 'keySync', 'keyLock']) seen.set(`deck${n}.${k}`, 'button');
-    }
-    seen.set('mixer.masterCue', 'button');
     return [...seen].map(([control, kind]) => ({ control, kind }));
   }
 
@@ -851,7 +851,8 @@ export class UI {
 
   private describeBinding(b: MidiBinding): string {
     const hex = (x: number) => '0x' + x.toString(16).toUpperCase().padStart(2, '0');
-    return `${b.type === 'note' ? 'Note' : 'CC'} ch${b.channel + 1} ${hex(b.number)}${b.lsb !== undefined ? `/${hex(b.lsb)}` : ''}${b.invert ? ' (inv)' : ''}`;
+    const rel = b.kind === 'jog' ? ' (rel ±64)' : b.kind === 'encoder' ? ' (rel 2’s)' : '';
+    return `${b.shift ? 'SHIFT + ' : ''}${b.type === 'note' ? 'Note' : 'CC'} ch${b.channel + 1} ${hex(b.number)}${b.lsb !== undefined ? `/${hex(b.lsb)}` : ''}${rel}${b.invert ? ' (inv)' : ''}`;
   }
 
   /** @param full rebuild everything (false = only status + monitor, keeps scroll position) */
@@ -861,13 +862,25 @@ export class UI {
     if (full || !body.querySelector('#midi-monitor')) {
       const tempoInverted = midi.mapper.bindingsFor('deck1.tempo').some((b) => b.invert);
       const xfInverted = midi.mapper.bindingsFor('mixer.crossfader').some((b) => b.invert);
+      const preset = midi.preset; // no input yet: the FLX2 defaults are loaded
+      const tableOpen = !!body.querySelector<HTMLDetailsElement>('#map-details')?.open; // stay open across Learn
+      const isFlx2 = preset?.id === 'ddj-flx2';
       body.innerHTML = `
         ${midi.error ? `<p class="error">${esc(midi.error)}</p>` : ''}
         <div class="field"><span>MIDI input</span><select id="midi-input"></select></div>
-        <p class="warn">The DDJ-FLX2 controls match the official manual, but the MIDI numbers have <b>not been
-          verified on a real unit yet</b>. Run the controller test once: it checks every control and fixes
-          mismatches in one click.</p>
-        <div class="field"><button id="ctl-test-start" class="on">Test controller</button>
+        ${
+          !preset
+            ? `<p class="warn">No built-in preset for <b>${esc(midi.input?.name ?? '')}</b>. Map it with <b>Learn</b> below:
+                click Learn next to a control, then press the button or move the fader, knob or wheel. Learn SHIFT
+                first; then hold SHIFT while learning to bind the shifted layer. Share the result with Export.</p>`
+            : `<p class="warn">Preset: <b>${esc(preset.name)}</b> — <b>unverified on hardware</b>.${
+                preset.id === 'ddj-flx2'
+                  ? ` The controls match the official manual, but the MIDI numbers have not been verified on a real unit
+                     yet. Run the controller test once: it checks every control and fixes mismatches in one click.`
+                  : ' If a control does nothing, re-bind it with Learn below.'
+              }</p>`
+        }
+        <div class="field" ${isFlx2 ? '' : 'hidden'}><button id="ctl-test-start" class="on">Test controller</button>
           <span class="muted">About 2 minutes. Your presses won't play anything while the test runs.</span></div>
         <div id="ctl-test"></div>
         <div class="field"><span>MIDI monitor</span><label class="inline"><input type="checkbox" id="midi-mon" ${midi.monitor ? 'checked' : ''}/> show incoming messages</label>
@@ -876,10 +889,11 @@ export class UI {
         <div class="field"><span>Tempo faders</span><label class="inline"><input type="checkbox" id="tempo-inv" ${tempoInverted ? 'checked' : ''}/> invert direction</label></div>
         <div class="field"><span>Crossfader</span><label class="inline"><input type="checkbox" id="xf-inv" ${xfInverted ? 'checked' : ''}/> invert direction</label>
           <span class="muted">tick or untick if the A side plays deck B</span></div>
+        <div class="field"><span>Soft takeover</span><label class="inline"><input type="checkbox" id="soft-to" ${midi.softTakeover ? 'checked' : ''}/> faders and knobs wait until they reach the on-screen value</label></div>
         <h3>Mapping</h3>
-        <div class="field"><button id="map-reset">Reset to DDJ-FLX2 default</button><button id="map-export">Export…</button><button id="map-import">Import…</button>
+        <div class="field"><button id="map-reset">${preset ? `Reset to ${esc(preset.name)} preset` : 'Clear mapping'}</button><button id="map-export">Export…</button><button id="map-import">Import…</button>
           <span id="learn-status" class="muted"></span></div>
-        <details><summary>All controls (${this.learnableControls().length})</summary>
+        <details id="map-details" ${tableOpen || !preset ? 'open' : ''}><summary>All controls (${this.learnableControls().length})</summary>
           <table id="map-table"><thead><tr><th>Control</th><th>MIDI</th><th></th></tr></thead><tbody></tbody></table>
         </details>`;
       const sel = $<HTMLSelectElement>('#midi-input', body);
@@ -905,12 +919,14 @@ export class UI {
       invert('#tempo-inv', (c) => /^deck\d\.tempo$/.test(c));
       invert('#xf-inv', (c) => c === 'mixer.crossfader');
       $('#map-reset', body).onclick = () => {
-        if (confirm('Replace your MIDI mapping with the DDJ-FLX2 default?')) {
+        if (confirm(preset ? `Replace your MIDI mapping with the ${preset.name} preset?` : 'Remove every binding for this controller?')) {
           midi.resetBindings();
           this.renderController(true);
         }
       };
-      $('#map-export', body).onclick = () => download('endodj-mapping.json', midi.exportBindings(), 'application/json');
+      $<HTMLInputElement>('#soft-to', body).onchange = (e) => midi.setSoftTakeover((e.target as HTMLInputElement).checked);
+      const fileName = (midi.input?.name ?? 'controller').replace(/[^\w-]+/g, '-').toLowerCase();
+      $('#map-export', body).onclick = () => download(`endodj-mapping-${fileName}.json`, midi.exportBindings(), 'application/json');
       $('#map-import', body).onclick = () => {
         const input = document.createElement('input');
         input.type = 'file';
@@ -939,11 +955,11 @@ export class UI {
       tbody.querySelectorAll<HTMLButtonElement>('[data-learn]').forEach((b) => {
         b.onclick = () => {
           const control = b.dataset.learn!;
-          midi.mapper.startLearn(control, b.dataset.kind as ControlKind, () => {
-            this.toast(`Learned ${control}`);
+          midi.learn(control, b.dataset.kind as ControlKind, (bound) => {
+            this.toast(`Learned ${control}: ${this.describeBinding(bound)}`);
             this.renderController(true);
           });
-          setText($('#learn-status', body), `Move/press the control for ${control} on your controller… (Esc to cancel)`);
+          setText($('#learn-status', body), `Move/press the control for ${control} on your controller${midi.mapper.shiftHeld ? ' (SHIFT layer)' : ''}… (Esc to cancel)`);
         };
       });
     }
@@ -1123,7 +1139,7 @@ export class UI {
       <p class="muted">Mouse: drag the scrolling waveform to scrub (wheel = zoom), click the overview to seek, drag a platter to
         scratch, double-click a knob to reset it, right-click a hot cue pad to clear it, drag the bar above the song list to resize it.</p>`;
     $('#controller-dlg').addEventListener('close', () => {
-      this.app.midi.mapper.cancelLearn();
+      this.app.midi.cancelLearn();
       this.stopControllerTest();
     });
   }
@@ -1163,7 +1179,7 @@ export class UI {
       return t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
     };
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.app.midi.mapper.cancelLearn();
+      if (e.key === 'Escape') this.app.midi.cancelLearn();
       if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (document.querySelector('dialog[open]')) return;
       let control = keys[e.code];

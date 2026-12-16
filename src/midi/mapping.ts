@@ -24,6 +24,8 @@ export interface MidiBinding {
   control: string;
   kind: ControlKind;
   invert?: boolean;
+  /** software shift layer: only while a `*.shift` button is held (for boards without hardware shift) */
+  shift?: boolean;
 }
 
 export interface ControlEvent {
@@ -65,11 +67,17 @@ function key(type: 'note' | 'cc', channel: number, number: number): string {
   return `${type}:${channel}:${number}`;
 }
 
+import { detectBinding, learnComplete } from './learn';
+
 export class MidiMapper {
   private bindings: MidiBinding[] = [];
   private index = new Map<string, { binding: MidiBinding; part: 'msb' | 'lsb' | 'single' }[]>();
   private msb = new Map<string, number>();
-  private learn: { control: string; kind: ControlKind; done: (b: MidiBinding) => void } | null = null;
+  private learn: { control: string; kind: ControlKind; done: (b: MidiBinding) => void; msgs: ParsedMidi[] } | null = null;
+  /** shift buttons currently held (software shift layer) */
+  private shiftsHeld = 0;
+  /** button bindings that took a press, so the release goes to the same layer */
+  private pressed = new Map<string, MidiBinding[]>();
 
   constructor(bindings: MidiBinding[] = []) {
     this.setBindings(bindings);
@@ -104,7 +112,23 @@ export class MidiMapper {
 
   /** Arm MIDI Learn: the next note-on / CC message is bound to `control`. */
   startLearn(control: string, kind: ControlKind, done: (b: MidiBinding) => void): void {
-    this.learn = { control, kind, done };
+    this.learn = { control, kind, done, msgs: [] };
+  }
+
+  /** Finish a learn burst with what has arrived so far (timeout); false if nothing usable came. */
+  finishLearn(): boolean {
+    const l = this.learn;
+    if (!l || !l.msgs.length) return false;
+    const binding = detectBinding(l.msgs, l.control, l.kind, l.control.endsWith('.shift') ? false : this.shiftsHeld > 0);
+    if (!binding) return false;
+    this.learn = null;
+    this.bind(binding);
+    l.done(binding);
+    return true;
+  }
+
+  get shiftHeld(): boolean {
+    return this.shiftsHeld > 0;
   }
 
   cancelLearn(): void {
@@ -122,9 +146,14 @@ export class MidiMapper {
   bindRaw(control: string, kind: ControlKind, data: ArrayLike<number>): MidiBinding | null {
     const m = parseMidi(data);
     if (m.type === 'other') return null;
-    const binding: MidiBinding = { type: m.type, channel: m.channel, number: m.number, control, kind };
+    return this.bind({ type: m.type, channel: m.channel, number: m.number, control, kind });
+  }
+
+  /** Add a binding, replacing the control's old bindings and anything else on that message, per shift layer. */
+  bind(binding: MidiBinding): MidiBinding {
+    const layer = (b: MidiBinding) => !!b.shift === !!binding.shift;
     const others = this.bindings.filter(
-      (b) => b.control !== control && !(b.type === binding.type && b.channel === binding.channel && b.number === binding.number),
+      (b) => !layer(b) || (b.control !== binding.control && !(b.type === binding.type && b.channel === binding.channel && b.number === binding.number)),
     );
     this.setBindings([...others, binding]);
     return binding;
@@ -136,20 +165,35 @@ export class MidiMapper {
     if (m.type === 'other') return [];
 
     if (this.learn) {
-      // ignore note-offs / zero values so a button release does not get learned
-      if ((m.type === 'note' && !m.on) || (m.type === 'cc' && this.learn.kind === 'button' && m.value === 0)) {
-        return [];
-      }
-      const { control, kind, done } = this.learn;
-      this.learn = null;
-      done(this.bindRaw(control, kind, data)!);
+      // keep shift state live so a shifted layer can be learned by holding SHIFT
+      for (const { binding: b } of this.index.get(key(m.type, m.channel, m.number)) ?? [])
+        if (b.kind === 'button' && b.control.endsWith('.shift') && this.learn.control !== b.control) this.trackShift(m);
+      // ignore note-offs so a button release does not get learned
+      if (m.type === 'note' && !m.on) return [];
+      if (this.learn.control.endsWith('.shift') || !this.isShiftMessage(m)) this.learn.msgs.push(m);
+      if (learnComplete(this.learn.msgs, this.learn.kind)) this.finishLearn();
       return [];
     }
 
-    const entries = this.index.get(key(m.type, m.channel, m.number));
+    const k = key(m.type, m.channel, m.number);
+    let entries = this.index.get(k);
     if (!entries) return [];
+    const phase = (m.type === 'note' && m.on) || (m.type === 'cc' && m.value > 0) ? 'press' : 'release';
+    if (entries.some((e) => e.binding.shift)) {
+      if (phase === 'release' && this.pressed.has(k)) {
+        const took = this.pressed.get(k)!;
+        entries = entries.filter((e) => e.binding.kind !== 'button' || took.includes(e.binding));
+      } else {
+        // the shifted layer wins over unflagged bindings on the same message while SHIFT is held
+        const shifted = this.shiftsHeld > 0 && entries.some((e) => e.binding.shift);
+        entries = entries.filter((e) => (shifted ? e.binding.shift : !e.binding.shift));
+      }
+      if (phase === 'press') this.pressed.set(k, entries.map((e) => e.binding));
+      else this.pressed.delete(k);
+    }
     const events: ControlEvent[] = [];
     for (const { binding: b, part } of entries) {
+      if (b.kind === 'button' && b.control.endsWith('.shift')) this.trackShift(m);
       let value: number;
       switch (b.kind) {
         case 'button':
@@ -183,10 +227,19 @@ export class MidiMapper {
     return events;
   }
 
+  private isShiftMessage(m: ParsedMidi): boolean {
+    return (this.index.get(key(m.type as 'note' | 'cc', m.channel, m.number)) ?? []).some((e) => e.binding.control.endsWith('.shift'));
+  }
+
+  private trackShift(m: ParsedMidi): void {
+    const down = m.type === 'note' ? m.on : m.value > 0;
+    this.shiftsHeld = Math.max(0, this.shiftsHeld + (down ? 1 : -1));
+  }
+
   /** MIDI bytes to light an LED for a button control (Pioneer: same note, 0x7F on / 0x00 off). */
   ledMessages(control: string, on: boolean): number[][] {
     return this.bindingsFor(control)
-      .filter((b) => b.kind === 'button')
+      .filter((b) => b.kind === 'button' && !b.shift)
       .map((b) => [(b.type === 'note' ? 0x90 : 0xb0) | b.channel, b.number, on ? 0x7f : 0x00]);
   }
 }
