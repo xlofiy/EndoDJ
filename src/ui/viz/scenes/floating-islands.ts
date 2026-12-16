@@ -13,6 +13,7 @@ vec4 fiIsland(vec2 cell) {
                 (cell.y + 0.5) * FI_CELL + (hash(cell + 2.6) - 0.5) * 6.0);
   return vec4(c, k > 0.15 ? R : 0.0);
 }
+float sq4(float x) { x *= x; x *= x; x *= x; x *= x; return x * x; } // ^32, the bubbles' tight glint
 float fiSmin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 /* distance to the island in p's cell; mat: 0 grass/rock, 1 tree canopy */
 float fiMapI(vec3 p, vec2 cell, vec4 I, out float mat) {
@@ -47,8 +48,9 @@ vec3 fiNormal(vec3 p, vec2 cell, vec4 I, float h0) {
 vec3 fiCloudSea(vec3 ro, vec3 rd, out float tc) {
   tc = (-26.0 - ro.y) / rd.y;
   vec2 p = ro.xz + rd.xz * tc;
-  float f = fbm(p * 0.03 + vec2(uTime * 0.02, 0.0));
-  float lit = smoothstep(0.3, 0.8, fbm3(p * 0.03 + vec2(uTime * 0.02, 0.0) + sunDir().xz * 0.08) + 0.047 - f + 0.5); // 3 octaves + the mean of the rest
+  vec2 w = p * 0.03 + vec2(uTime * 0.02, 0.0);
+  float f = fbm3(w) + 0.047; // 3 octaves + the mean of the rest: a far sea of cloud needs no more
+  float lit = smoothstep(0.3, 0.8, fbm3(w + sunDir().xz * 0.08) + 0.047 - f + 0.5);
   vec3 col = mix(vec3(0.3, 0.6, 0.92), vec3(1.0), smoothstep(0.4, 0.68, f));
   return col * (0.75 + 0.35 * lit);
 }
@@ -106,6 +108,8 @@ void main() {
       col = mix(sea, haze, 1.0 - exp(-tSea * 0.005));
     }
     col = mix(col, haze, exp(-abs(rd.y) * 14.0) * 0.6); // bright horizon band
+    float sb = max(dot(rd, sun), 0.0); sb *= sb; sb *= sb; sb *= sb;
+    col += vec3(1.0, 0.9, 0.72) * sb * 0.14; // soft sun bloom through the haze
   } else {
     vec3 p = ro + rd * d;
     vec3 n = fiNormal(p, cell, I, h);
@@ -122,9 +126,10 @@ void main() {
     }
     col = alb * (0.35 * sky + 1.0 * dif + vec3(0.3, 0.42, 0.55) * max(-n.y, 0.0)) + vec3(0.03, 0.06, 0.1); // bounce light from the clouds below
     vec3 r = reflect(rd, n);
-    float fres = pow(1.0 - max(dot(-rd, n), 0.0), 4.0);
-    col += vec3(0.6, 0.85, 1.0) * fres * 0.35; // Aero rim light
-    col += pow(max(dot(r, sun), 0.0), 40.0) * (mat > 0.5 ? 0.7 : 0.25); // glossy canopy
+    float f1 = 1.0 - max(dot(-rd, n), 0.0), f2 = f1 * f1, fres = f2 * f2;
+    col += vec3(0.6, 0.85, 1.0) * fres * 0.4; // Aero rim light
+    float g = max(dot(r, sun), 0.0), g2 = g * g, g8 = g2 * g2; g8 *= g8;
+    col += g8 * g8 * g8 * g2 * g2 * (mat > 0.5 ? 0.7 : 0.25) ; // glossy canopy, ~^28 by multiplying
     col = mix(col, haze, 1.0 - exp(-d * 0.011)); // ~80% haze at the 140 march limit: islands fade in, no pop
   }
 
@@ -175,9 +180,9 @@ void main() {
     if (tb <= 0.0 || tb > tI) continue;
     vec3 n = (ro + rd * tb - bc) / r;
     vec3 rr = reflect(rd, n);
-    float fres = pow(1.0 - max(dot(-rd, n), 0.0), 2.0);
+    float fr1 = 1.0 - max(dot(-rd, n), 0.0), fres = fr1 * fr1;
     vec3 film = mix(vec3(1.0), hue2rgb(uHue + fres * 0.6 + n.y * 0.2), 0.35); // thin-film tint
-    col = col * (1.0 - 0.6 * fres) + film * aeroSky(rr) * fres * 0.9 + pow(max(dot(rr, sun), 0.0), 80.0) * 2.0;
+    col = col * (1.0 - 0.6 * fres) + film * aeroSky(rr) * fres * 0.9 + sq4(max(dot(rr, sun), 0.0)) * 2.0 * vec3(1.0, 0.97, 0.9); // bubble glint
   }
 
   col = max(col * (1.0 + fiSw * 0.025), 0.0);

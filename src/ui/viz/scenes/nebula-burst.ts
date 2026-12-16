@@ -40,13 +40,15 @@ void main() {
   float len = (0.3 + 0.45 * uBass + 0.08 * (0.5 + 0.5 * cos(6.2832 * ph))) * lenVar; // the fan breathes smoothly with the beat
   float fan = mix(0.22, 1.0, smoothstep(-0.6, 0.35, dir.y));      // mostly upward, some light falls below: no flat edge
   float radial = (1.0 - exp(-r * 14.0)) * exp(-r / len);
-  float streak = (s1 * s1 * 1.0 + pow(s2, 3.0) * 0.7 + pow(s3, 6.0) * 0.35) * radial * fan;
+  float s33 = s3 * s3 * s3;
+  float streak = (s1 * s1 + s2 * s2 * s2 * 0.7 + s33 * s33 * 0.35) * radial * fan;
   // mid swings part of the fan from magenta toward blue
   float swing = smoothstep(0.15, 0.95, uMid) * smoothstep(0.2, 0.8, noise(cd * 2.0 + t * 0.03));
   vec3 hueA = mix(vec3(0.78, 0.3, 0.7), vec3(0.18, 0.48, 1.0), swing);
   vec3 sc = mix(vec3(0.43, 0.24, 0.55), hueA, smoothstep(0.05, 0.4, streak));
   sc = mix(sc, vec3(0.95, 0.78, 0.93), smoothstep(0.45, 1.1, streak));
   col += sc * streak * 1.35;
+  col += vec3(0.1, 0.3, 0.62) * smoothstep(0.55, 0.9, dust) * smoothstep(0.1, 0.6, r) * 0.22; // cool blue dust catching the light away from the burst
   // soft glow under the fan and a hot core
   col += vec3(0.68, 0.33, 0.67) * exp(-r * 3.0) * fan * (0.25 + 0.25 * uBass);
   col += vec3(1.0, 0.85, 0.97) * (exp(-r * 22.0) * 0.75 + // steady: the core never pulses

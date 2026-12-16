@@ -15,6 +15,7 @@ const float AR_CLOUD = 42.0; // the cumulus deck: sky from below, a layer over t
 const float AR_SPEED = 3.0;
 const float AR_ISLE = 300.0; // one hero island per AR_ISLE along z = per camera cycle, so each cycle frames one
 vec3 arSun() { return normalize(vec3(-0.72, 0.52, 0.45)); }
+float sq(float x) { return x * x; }
 float arLane(float z) { return 36.0 * sin(z * 0.009); }
 float arLaneD(float z) { return 0.324 * cos(z * 0.009); }
 /* the hero island nearest along z, beside the channel (x given from the lane at the point: it bends with it) */
@@ -257,7 +258,7 @@ void main() {
       float coral = smoothstep(0.6, 0.72, noise(p.xz * 0.42 + 11.0)) * smoothstep(0.05, 0.25, -e);
       bed = mix(bed, vec3(0.38, 0.42, 0.3), coral * 0.8);
       float ca = abs(noise(p.xz * 0.9 + uTime * 0.25) - noise(p.xz * 1.1 - vec2(uTime * 0.2, 3.0)));
-      bed += vec3(0.6, 0.65, 0.5) * pow(1.0 - min(ca * 3.0, 1.0), 6.0) * clear;
+      bed += vec3(0.6, 0.65, 0.5) * sq(sq(1.0 - min(ca * 3.0, 1.0)) * (1.0 - min(ca * 3.0, 1.0))) * clear;
     }
     vec3 wcol = mix(vec3(0.30, 0.92, 0.86), vec3(0.04, 0.62, 0.80), smoothstep(0.3, 2.2, depth));
     wcol = mix(wcol, vec3(0.02, 0.20, 0.52), smoothstep(2.0, 6.0, depth)); // a sharp reef edge into deep blue
@@ -276,17 +277,18 @@ void main() {
     col = mix(wcol, env, fres);
     float g = max(dot(r, arSun()), 0.0);
     col += vec3(1.0, 0.95, 0.85) * (pow(g, 400.0) * 1.6 + pow(g, 24.0) * 0.2) * sh; // the sun's glitter path
+    col += vec3(0.9, 1.0, 0.95) * smoothstep(0.8, 0.97, noise(w * 2.3 + 3.0)) * (1.0 - fres) * near * 0.22 * sh; // lens-free sparkle on the shallows
     // surf: a breaking line on the reef crest and a swash band on the beach
     float fz = noise(p.xz * 0.8 + vec2(uTime * 0.5, 0.0));
-    float surf = exp(-pow((e + 0.3) / 0.05, 2.0)) * (0.55 + 0.6 * fz);
-    surf += exp(-pow((e + 0.075) / 0.012, 2.0)) * (0.5 + 0.5 * fz); // swash where the beach meets the lagoon
+    float surf = exp(-sq((e + 0.3) / 0.05)) * (0.55 + 0.6 * fz);
+    surf += exp(-sq((e + 0.075) / 0.012)) * (0.5 + 0.5 * fz); // swash where the beach meets the lagoon
     // the boat's wake: two Kelvin arms and a churned centre line behind the hull
     vec2 v = p.xz - bp.xz;
     float back = -dot(v, hd), acr = abs(dot(v, vec2(hd.y, -hd.x)));
     if (back > -3.0 && back < 36.0) {
       float bk = max(back, 0.0);
-      float arm = exp(-pow((acr - bk * 0.34) / (0.4 + bk * 0.05), 2.0)) * exp(-bk * 0.09);
-      float trail = exp(-pow(acr / (0.7 + bk * 0.03), 2.0)) * exp(-bk * 0.05);
+      float arm = exp(-sq((acr - bk * 0.34) / (0.4 + bk * 0.05))) * exp(-bk * 0.09);
+      float trail = exp(-sq(acr / (0.7 + bk * 0.03))) * exp(-bk * 0.05);
       surf += (arm * 0.5 + trail * 0.8) * (0.5 + 0.5 * noise(v * 1.5 + uTime)) * smoothstep(-3.0, 0.0, back);
     }
     col = mix(col, vec3(0.97, 0.99, 1.0), clamp(surf, 0.0, 1.0) * near * 0.9 + clamp(surf, 0.0, 1.0) * 0.1);

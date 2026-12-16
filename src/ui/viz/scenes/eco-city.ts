@@ -61,13 +61,15 @@ vec4 ecMap(vec3 p) {
     }
   }
   // wind turbines along the shore: a cheap bound (pole, rotor disc) for each, the exact shape only for the nearest
-  vec3 q0 = p - vec3(-20.0, 0.5, 20.6), q1 = p - vec3(-30.0, 0.5, 25.0), q2 = p - vec3(21.0, 0.5, 20.6);
+  if (p.z < 32.0) { // every turbine lies at z < 31.5 and the march only moves toward +z
+    vec3 q0 = p - vec3(-20.0, 0.5, 20.6), q1 = p - vec3(-30.0, 0.5, 25.0), q2 = p - vec3(21.0, 0.5, 20.6);
   float b0 = ecTurbBound(q0), b1 = ecTurbBound(q1), b2 = ecTurbBound(q2);
   vec3 q = q0; float bn = b0, bo = min(b1, b2), ti = 0.0;
   if (b1 < bn) { q = q1; bo = min(b0, b2); bn = b1; ti = 1.0; }
   if (b2 < bn) { q = q2; bo = min(b0, b1); bn = b2; ti = 2.0; }
   float dt = min(bn < 0.3 ? ecTurbine(q, ti) : bn, bo);
   if (dt < r.x) r = vec4(dt, 3.0, 0.0, 0.0);
+  }
   // monorail: a white beam on pillars, and a train gliding along it
   vec3 m = p - vec3(0.0, 5.0, 22.0);
   if (abs(m.z) > 1.5 || m.y > 2.0) return vec4(min(r.x, max(abs(m.z) - 0.55, m.y - 1.3)), r.yzw); // far from the rail
@@ -87,7 +89,7 @@ vec3 ecNormal(vec3 p) {
   return normalize(e.xyy * ecMap(p + e.xyy).x + e.yyx * ecMap(p + e.yyx).x + e.yxy * ecMap(p + e.yxy).x + e.xxx * ecMap(p + e.xxx).x);
 }
 /* everything but the shore stands in the slab z 14-41.5: march only inside it */
-vec4 ecMarch(vec3 ro, vec3 rd, float tmax, int steps) {
+vec4 ecMarch(vec3 ro, vec3 rd, float tmax, int steps, float relax) {
   if (rd.z <= 0.0) return vec4(-1.0);
   float t = max(0.05, (14.0 - ro.z) / rd.z);
   tmax = min(tmax, (41.5 - ro.z) / rd.z);
@@ -96,7 +98,7 @@ vec4 ecMarch(vec3 ro, vec3 rd, float tmax, int steps) {
     if (i >= steps || t > tmax) break;
     vec4 h = ecMap(ro + rd * t);
     if (h.x < 0.004 * t) return vec4(t, h.yzw);
-    t += h.x;
+    t += h.x * relax;
   }
   return vec4(-1.0);
 }
@@ -117,7 +119,13 @@ float ecShore(vec3 ro, vec3 rd, out vec3 n) {
 }
 vec3 ecSkyL(vec3 ro, vec3 rdL) {
   vec3 w = ecToW(rdL);
-  return clouds(ro, w, aeroSky(w));
+  vec3 col = aeroSky(w);
+  if (w.y <= 0.01) return col;
+  // the same cumulus layer as clouds(), from 3 octaves: reflections and the sky do not need the fine ones
+  vec2 p = ro.xz + w.xz * ((60.0 - ro.y) / w.y);
+  float c = smoothstep(0.45, 0.85, fbm3(p * 0.012 + vec2(uTime * 0.01, 0.0)) + 0.047);
+  col = mix(col, vec3(1.0), c * smoothstep(0.0, 0.25, w.y) * 0.85);
+  return col + vec3(1.0, 0.92, 0.75) * 0.05 * pow(max(1.0 - w.y, 0.0), 6.0); // a soft glow low on the horizon
 }
 const vec3 ecHaze = vec3(0.78, 0.92, 1.0);
 vec3 ecShade(vec3 p, vec3 rd, vec4 h, vec3 n, bool cheap) {
@@ -164,7 +172,7 @@ vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or sin
   return m > 0.85 ? c * (0.85 + 0.15 * (1.0 - exp((0.85 - m) * 6.0))) / m : c;
 }
 void main() {
-  ecBlade = uTime * 1.1 + uBass * 0.12; // the scene clock already speeds up with energetic music
+  ecBlade = uTime * 1.1; // constant rate
   vec2 q = uv();
   vec3 ro = vec3(sin(uTime * 0.04) * 6.0, 3.2 + 0.5 * sin(uTime * 0.09), -24.0 + sin(uTime * 0.06) * 3.0);
   vec3 ta = vec3(sin(uTime * 0.03) * 4.0, 9.0, 30.0);
@@ -174,7 +182,7 @@ void main() {
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   vec3 sn;
   float tS = ecShore(ro, rd, sn);
-  vec4 h = ecMarch(ro, rd, min(min(tW, tS), 160.0), 64);
+  vec4 h = ecMarch(ro, rd, min(min(tW, tS), 160.0), 64, 1.0);
   if (h.x > 0.0 || tS < tW) {
     if (h.x < 0.0) h = vec4(tS, 4.0, 0.0, 0.0);
     vec3 p = ro + rd * h.x;
@@ -188,17 +196,18 @@ void main() {
     vec3 r = reflect(rd, n);
     float f1 = 1.0 - max(-rd.y, 0.0), f2 = f1 * f1, fres = 0.15 + 0.85 * f2 * f2 * f1;
     vec3 refl;
-    vec4 hr = ecMarch(p, r, 120.0, 28);
+    vec4 hr = ecMarch(p, r, 100.0, 22, 1.2);
     if (hr.x > 0.0) {
       vec3 pr = p + r * hr.x;
       refl = mix(ecShade(pr, r, hr, ecNormal(pr), true), ecHaze, 1.0 - exp(-(tW + hr.x) * 0.006));
     } else refl = ecSkyL(roW, r);
-    col = mix(vec3(0.0, 0.33, 0.42), refl, fres);
+    col = mix(mix(vec3(0.02, 0.4, 0.46), vec3(0.0, 0.26, 0.4), smoothstep(8.0, 60.0, tW)), refl, fres);
     vec3 sunL = ecToL(sunDir());
     float g = max(dot(r, sunL), 0.0), g4 = g * g; g4 *= g4; // ^300 = ^256 ^32 ^8 ^4
     float g8 = g4 * g4, g32 = g8 * g8; g32 *= g32;
     float g256 = g32 * g32; g256 *= g256; g256 *= g256;
     col += vec3(1.0, 0.95, 0.85) * g256 * g32 * g8 * g4 * 2.0;
+    col += vec3(0.9, 1.0, 1.0) * smoothstep(0.82, 0.96, noise(w * 3.0 + 9.0)) * fres * 0.35 * exp(-tW * 0.012); // glints on the ripples
     col = mix(col, ecHaze, 1.0 - exp(-tW * 0.005));
   } else {
     col = ecSkyL(roW, rd);

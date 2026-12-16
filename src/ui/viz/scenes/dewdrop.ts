@@ -137,7 +137,9 @@ void main() {
     drop = mix(drop, vec3(0.68, 0.8, 0.76), smoothstep(0.55, 1.0, fres) * 0.5); // pale rim
     // one sharp window highlight, and a small soft one
     float sp = dot(rf, L);
-    drop += vec3(1.0) * smoothstep(0.985, 0.992, sp) * 1.4 + vec3(0.9, 1.0, 0.9) * pow(max(sp, 0.0), 30.0) * 0.25;
+    float sp2 = max(sp, 0.0); sp2 *= sp2; sp2 *= sp2; float sp8 = sp2 * sp2; sp8 *= sp8; // ^32 by multiplying
+    drop += vec3(1.0) * smoothstep(0.985, 0.992, sp) * 1.4 + vec3(0.9, 1.0, 0.9) * sp8 * 0.28;
+    drop += vec3(0.55, 0.95, 0.9) * smoothstep(0.7, 1.0, fres) * 0.12; // an aqua glow hugging the rim
     // caustic crescent at the bottom, away from the light (steady: it is focused light)
     float cr = smoothstep(0.55, 0.9, dot(n, normalize(vec3(-L.x * 0.4, -1.0, -L.z * 0.4)))) * smoothstep(0.85, 0.35, fres);
     drop += vec3(0.85, 1.0, 0.7) * cr * 0.5;

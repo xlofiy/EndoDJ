@@ -35,10 +35,12 @@ vec3 psSky(vec3 rd) {
   if (rd.y > 0.02) {
     vec2 p = rd.xz / rd.y * 0.9 + vec2(uTime * 0.01, 0.0);
     float c = psFbm3(p);
-    float d = smoothstep(0.48, 0.8, c);
-    float lit = smoothstep(0.48, 0.8, psFbm3(p + sunDir().xz * 0.08));
-    vec3 cl = mix(vec3(0.66, 0.74, 0.86), vec3(1.0), clamp(1.0 - (lit - d) * 3.0, 0.0, 1.0));
-    col = mix(col, cl, d * smoothstep(0.02, 0.2, rd.y) * 0.9);
+    if (c > 0.48) {
+      float d = smoothstep(0.48, 0.8, c);
+      float lit = smoothstep(0.48, 0.8, c + 0.6 * (noise(p + sunDir().xz * 0.08) - noise(p)));
+      vec3 cl = mix(vec3(0.62, 0.72, 0.88), vec3(1.0, 0.99, 0.96), clamp(1.0 - (lit - d) * 3.0, 0.0, 1.0));
+      col = mix(col, cl, d * smoothstep(0.02, 0.2, rd.y) * 0.9);
+    }
   }
   return col;
 }
@@ -49,13 +51,13 @@ vec4 psCoast(vec3 ro, vec3 rd) {
   float b = dot(ro.xz, rd.xz), c = dot(ro.xz, ro.xz) - PS_R * PS_R;
   float t = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
   vec3 p = ro + rd * t;
-  if (p.y < -0.5) return vec4(0.0);
+  if (p.y < -0.5 || p.y > 62.0) return vec4(0.0); // the ridge tops out near 60: sky pixels skip the atan and noise
   float ang = atan(p.z, p.x);
   float H = psCoastH(ang);
   if (p.y > H) return vec4(0.0);
   float u = ang * PS_R * 0.07, v = p.y * 0.09;
   float f = psFbm3(vec2(u, v) + vec2(0.0, -u * 0.3));
-  float lit = clamp(0.55 + (f - psFbm3(vec2(u + 0.25, v + 0.2) + vec2(0.0, -u * 0.3))) * 5.0, 0.0, 1.0);
+  float lit = clamp(0.55 + (f - 0.5 * noise(vec2(u + 0.25, v + 0.2) + vec2(0.0, -u * 0.3)) - 0.25) * 4.0, 0.0, 1.0);
   float hr = p.y / max(H, 1.0);
   vec3 col = mix(vec3(0.24, 0.5, 0.26), vec3(0.55, 0.5, 0.44), smoothstep(0.35, 0.7, hr + (f - 0.5) * 0.5));
   col = mix(col, vec3(0.97, 0.98, 1.0), smoothstep(30.0, 34.0, p.y + f * 6.0));
@@ -166,6 +168,14 @@ vec3 psShade(vec3 p, vec3 rd, vec3 n, float mat) {
   }
   return col;
 }
+/* ripples and contact shade of one object standing in the water at c (radius cr) */
+void psRing(vec2 pw, vec2 c, float cr, float bt, vec2 sd, inout vec2 g, inout float shade) {
+  vec2 d = pw - c;
+  float l = length(d), rr = l - cr;
+  float a = exp(-max(rr, 0.0) * 0.7) * smoothstep(-0.05, 0.1, rr);
+  g += d / max(l, 0.01) * cos(rr * 5.0 - bt * 1.6) * a * 0.05;
+  shade = max(shade, smoothstep(0.9, -0.3, length(d + sd) - cr));
+}
 /* camera framing i (0 wide and low, 1 telephoto, 2 god's-eye tilting down) at hold progress f:
    radius, height, target height, focal length */
 vec4 psFrame(float i, float f) {
@@ -203,17 +213,14 @@ void main() {
     vec3 p = ro + rd * tw;
     // calm swell plus rings spreading from everything that stands in the water; they ride the beat clock
     vec2 g = vec2(cos(p.x * 0.9 + p.z * 0.4 + uTime * 0.6), cos(p.z * 1.1 - p.x * 0.3 + uTime * 0.5)) * 0.012;
-    vec3 cs[4];
-    cs[0] = vec3(PS_S.xz, 1.6); cs[1] = vec3(PS_B.xz, 1.1); cs[2] = vec3(PS_T.xz, 1.56); cs[3] = vec3(PS_K.xz, 0.95);
     float shade = 0.0;
-    for (int i = 0; i < 4; i++) {
-      vec2 d = p.xz - cs[i].xy;
-      float l = length(d), rr = l - cs[i].z;
-      float a = exp(-max(rr, 0.0) * 0.7) * smoothstep(-0.05, 0.1, rr);
-      g += d / max(l, 0.01) * cos(rr * 5.0 - bt * 1.6) * a * 0.05;
-      shade = max(shade, smoothstep(0.9, -0.3, length(d + sunDir().xz * 0.6) - cs[i].z));
+    vec2 sd = sunDir().xz * 0.6;
+    if (tw < 45.0) { // the rings are tiny and far away beyond this
+      psRing(p.xz, PS_S.xz, 1.6, bt, sd, g, shade); psRing(p.xz, PS_B.xz, 1.1, bt, sd, g, shade);
+      psRing(p.xz, PS_T.xz, 1.56, bt, sd, g, shade); psRing(p.xz, PS_K.xz, 0.95, bt, sd, g, shade);
     }
-    vec3 wn = normalize(vec3(-g.x, 1.0, -g.y) * vec3(exp(-tw * 0.025), 1.0, exp(-tw * 0.025))); // calm far out: no shimmer
+    float calm = exp(-tw * 0.025);
+    vec3 wn = normalize(vec3(-g.x * calm, 1.0, -g.y * calm)); // calm far out: no shimmer
     vec3 r = reflect(rd, wn);
     float fres = 0.3 + 0.7 * pow(1.0 - max(dot(-rd, wn), 0.0), 5.0);
     float m2; vec3 n2;
@@ -225,7 +232,9 @@ void main() {
     deep *= 1.0 - 0.35 * shade;
     col = mix(deep, refl, fres);
     col += vec3(1.0, 0.95, 0.85) * pow(max(dot(r, sunDir()), 0.0), 300.0) * 2.0 * (1.0 - shade);
-    col = mix(col, vec3(0.76, 0.89, 0.98), smoothstep(60.0, 175.0, tw) * 0.5);
+    float gl = max(dot(r, sunDir()), 0.0); // sun glitter: tiny glints on the swell around the sun path
+    col += vec3(1.0, 0.97, 0.88) * gl * gl * gl * smoothstep(0.78, 0.95, noise(p.xz * 5.0 + vec2(uTime * 0.3, 0.0))) * 0.5 * (1.0 - shade) * exp(-tw * 0.02);
+    col = mix(col, vec3(0.76, 0.89, 0.98), smoothstep(40.0, 175.0, tw) * 0.55);
   } else {
     col = psFar(ro, rd);
   }

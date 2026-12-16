@@ -91,7 +91,9 @@ vec3 mpFloor(vec3 p, vec3 rd) {
     vec3 body = mix(vec3(0.35, 0.9, 0.85), vec3(0.04, 0.5, 0.66), depth);
     float f1 = 1.0 - max(-rd.y, 0.0), f2 = f1 * f1;
     float fres = ts > 0.0 ? 0.85 : 0.1 + 0.6 * f2 * f2 * f1; // the sphere's mirror image stays crisp
-    return mix(body * (1.0 - 0.35 * occ), refl, fres);
+    vec3 pc = mix(body * (1.0 - 0.35 * occ), refl, fres);
+    pc += vec3(1.0, 0.97, 0.9) * smoothstep(0.84, 0.97, noise(w * 6.0 + 1.3)) * fres * 0.3 * smoothstep(0.0, 0.3, rr.y); // sun-sparkle on the water
+    return pc;
   }
   vec3 col = mix(vec3(0.94, 0.76, 0.54), vec3(0.88, 0.66, 0.45), noise(p.xz * 0.2));
   col = mix(vec3(0.96, 0.92, 0.84), col, smoothstep(MP_POOL + 1.0, MP_POOL + 2.0, r)); // pale stone rim
@@ -123,7 +125,7 @@ void main() {
       if (dh < 0.004 * d) { tHit = d; break; }
       if (p.y > 37.0 && rd.y > 0.0) break; // above the highest tier
       dPrev = d;
-      d += max(dh * 0.5, 0.022 * d + 0.5); // low rays cross long stretches of open floor: a floor on the step size
+      d += max(dh * 0.6, 0.022 * d + 0.5); // low rays cross long stretches of open floor: a floor on the step size
       if (d > min(tFloor, 420.0)) break;
     }
     if (tHit < 1e8) { // the big steps overshoot into cliffs: bisect back to the wall
@@ -148,6 +150,7 @@ void main() {
   } else col = mpSky(rd);
   if (tHit < 1e8) col = mix(col, vec3(0.84, 0.88, 0.92), 1.0 - exp(-tHit * 0.0012)); // dry desert haze
   col *= 1.0 + 0.03 * uPulse;
+  col += vec3(1.0, 0.85, 0.6) * 0.06 * clamp(dot(rd, mpSun()) * 2.0 - 1.0, 0.0, 1.0); // soft warm bloom toward the sun
   col = max(col, 0.0);
   { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
   gl_FragColor = vec4(col * (1.22186 + col * (-0.42822 + col * 0.20992)), 1.0); // pow(col, 0.92) within 1 / 255: no log and exp per channel

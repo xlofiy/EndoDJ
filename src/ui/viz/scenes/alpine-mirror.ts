@@ -19,7 +19,8 @@ float alProfile(float x, int i) {
 }
 vec3 alSky(vec3 rd) {
   vec3 col = mix(vec3(0.80, 0.92, 1.0), vec3(0.12, 0.42, 0.86), pow(max(rd.y, 0.0), 0.5));
-  col += vec3(1.0, 0.94, 0.8) * pow(max(dot(rd, alSun()), 0.0), 12.0) * 0.2;
+  float sg = max(dot(rd, alSun()), 0.0), sg2 = sg * sg, sg4 = sg2 * sg2, sg8 = sg4 * sg4;
+  col += vec3(1.0, 0.94, 0.8) * (sg8 * sg4 * 0.2 + sg8 * sg8 * sg8 * 0.15); // sun glow with a soft inner bloom
   if (rd.y > 0.01) { // thin high cirrus
     vec2 p = rd.xz / (rd.y + 0.15);
     float c = smoothstep(0.5, 0.85, noise(p * vec2(1.2, 4.0) + vec2(uTime * 0.01, 0.0)) * 0.7 + noise(p * 4.0) * 0.3);
@@ -59,7 +60,7 @@ vec3 alTrace(vec3 ro, vec3 rd) {
     for (int i = 0; i < 4; i++) {
       float t = (alZ(i) - ro.z) / rd.z;
       vec3 p = ro + rd * t;
-      if (p.y < alProfile(p.x, i)) return alLayer(i, p.x, p.y, t);
+      if (p.y < (i == 0 ? 12.0 : i == 1 ? 26.0 : i == 2 ? 44.0 : 64.0) && p.y < alProfile(p.x, i)) return alLayer(i, p.x, p.y, t);
     }
   }
   return alSky(rd);
@@ -88,7 +89,8 @@ void main() {
     vec3 r = reflect(rd, n);
     r.y = max(r.y, 0.0005);
     float fres = 0.6 + 0.4 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-    col = mix(vec3(0.04, 0.2, 0.24), alTrace(pw, r) * vec3(0.9, 0.96, 1.0), fres);
+    col = mix(mix(vec3(0.05, 0.24, 0.28), vec3(0.02, 0.14, 0.22), smoothstep(5.0, 60.0, tw)), alTrace(pw, r) * vec3(0.9, 0.96, 1.0), fres);
+    col += vec3(1.0, 0.97, 0.9) * smoothstep(0.86, 0.98, noise(pw.xz * 3.0 + vec2(0.0, uTime * 0.3))) * pow(max(dot(r, alSun()), 0.0), 3.0) * 0.25 * exp(-tw * 0.03); // glitter on the still water
   } }
   col *= 1.0 + 0.03 * uPulse;
   col = max(col, 0.0);
