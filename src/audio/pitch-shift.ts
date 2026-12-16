@@ -7,8 +7,10 @@
  * (`latency`). A free-running sweep would delay each kick by a different 0…grain ms, so a shifted
  * deck's kicks would wander ±12 ms or more against the other deck (measured in the Automix beta test).
  *
- * shortcut: granular delay-line shifting adds slight phasing on long sustained sounds;
- * upgrade to WSOLA or a phase vocoder if users ask for studio-quality key lock.
+ * shortcut: granular delay-line shifting adds slight phasing on long sustained sounds, and shifting up leaves faint ghost
+ * copies of each transient (strongest copy measured -28 dB at +2, -21 dB at +3, -11 dB at +5 semitones; none shifting
+ * down). A shorter crossfade between the heads removes them but raises sidebands on tones (-42 → -26 dB at +5), so Automix
+ * keeps its key shifts within -5…+2 (`harmonicShift`). Upgrade to WSOLA or a phase vocoder for studio-quality key lock.
  */
 
 /** grain length without a beat grid, and the target length for beat-locked grains */

@@ -137,8 +137,9 @@ export function syncRatio(followerBpm: number, leaderEffectiveBpm: number): numb
 
 /**
  * Seconds (in follower track time) to add to the follower's position so its beat phase
- * matches the leader's. Result is the smallest correction, in (-beat/2, beat/2].
+ * matches the leader's. Result is the smallest correction, in (-period/2, period/2] beats.
  * @param ratio follower beats per leader beat (`syncRatio`)
+ * @param period beats per cycle to line up: 1 = beats, 4 = bars, 32 = 8-bar phrases (counted from each grid's first beat)
  */
 export function phaseCorrection(
   leader: Grid,
@@ -146,12 +147,14 @@ export function phaseCorrection(
   follower: Grid,
   followerTime: number,
   ratio = 1,
+  period = 1,
 ): number {
-  const lb = beatAt(leader, leaderTime) * ratio;
-  const diff = lb - Math.floor(lb) - beatPhase(follower, followerTime);
+  const lb = (beatAt(leader, leaderTime) * ratio) / period;
+  const fb = beatAt(follower, followerTime) / period;
+  const diff = lb - Math.floor(lb) - (fb - Math.floor(fb));
   let d = diff - Math.round(diff); // (-0.5, 0.5]
   if (d <= -0.5) d += 1;
-  return d * beatLength(follower);
+  return d * period * beatLength(follower);
 }
 
 /**
@@ -174,6 +177,19 @@ export function followerStart(leader: Grid, leaderCue: number, leaderAt: number,
 export function anchorGrid(grid: Grid, soundSec: number): Grid {
   const k = Math.round(beatAt(grid, soundSec));
   return k > 0 ? { bpm: grid.bpm, firstBeat: timeOfBeat(grid, k) } : grid;
+}
+
+/**
+ * One-time fix for a grid stored before analyses were anchored at the first sound; null = keep it.
+ * Never a hand-edited grid. A legacy grid moves only when its first beat lies in silence before the first sound
+ * (a hand-set downbeat almost never does); one that may be hand-set (`maybeHandSet`: old saves marked it only with
+ * confidence 1) moves by whole bars only, so its downbeat stays.
+ */
+export function reanchorStored(grid: Grid, soundSec: number, handEdited: boolean, maybeHandSet: boolean): Grid | null {
+  if (handEdited || !(grid.bpm > 0)) return null;
+  const k = Math.round(beatAt(grid, soundSec));
+  const step = maybeHandSet ? 4 * Math.floor(k / 4) : k;
+  return step > 0 ? { bpm: grid.bpm, firstBeat: timeOfBeat(grid, step) } : null;
 }
 
 // ------------------------------------------------------------------ beat-grid editing

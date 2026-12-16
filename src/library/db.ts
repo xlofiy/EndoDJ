@@ -11,6 +11,10 @@ export interface TrackRecord {
   bpm: number;
   firstBeat: number;
   bpmConfidence: number;
+  /** the beat grid was set by hand (grid editor): never moved automatically */
+  gridEdited?: boolean;
+  /** the grid counts bars from the first sound (fresh analysis, or the one-time re-anchor on load done) */
+  anchored?: boolean;
   /** detected key, e.g. "Am" ("" = analysed, no clear key; undefined = not analysed yet) */
   key?: string;
   cuePoint: number;

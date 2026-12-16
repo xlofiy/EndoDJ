@@ -2,7 +2,7 @@
  * Mix suggestions and auto-sets: which tracks (and Loop Lab loops) go well together, by tempo,
  * Camelot key and genre (= the music sub-folder a track is in, e.g. "Song MP3s/House").
  */
-import { camelot, parseKey } from '../audio/key';
+import { camelot, keyName, parseKey, transpose, type MusicalKey } from '../audio/key';
 import { LOOPS, type Genre, type LoopDef } from '../loops/catalog';
 
 export interface MixTrack {
@@ -33,6 +33,24 @@ export function keyMatch(a?: string, b?: string): number {
   if (steps === 1 && sameLetter) return 0.8;
   if (steps === 2 && sameLetter) return 0.4; // energy boost
   return 0;
+}
+
+/**
+ * Automix's key shift (semitones, absolute) for `from` to mix with `to`: the smallest shift that makes keyMatch ≥ 0.8 (best
+ * match on a tie), within −5…+2, 0 when none does. Bigger upward shifts leave audible ghost copies in the key shifter
+ * (about -11 dB at +5, measured; none shifting down), see `pitch-shift.ts`.
+ */
+export function harmonicShift(from: MusicalKey, to: MusicalKey): number {
+  let best = 0;
+  let bestMatch = -1;
+  for (const s of [0, -1, 1, -2, 2, -3, -4, -5]) {
+    const m = keyMatch(keyName(transpose(from, s)), keyName(to));
+    if (m >= 0.8 && (bestMatch < 0 || (Math.abs(s) === Math.abs(best) && m > bestMatch))) {
+      best = s;
+      bestMatch = m;
+    }
+  }
+  return best;
 }
 
 /** Genre folder: the first two folder levels ("Song MP3s/House" for ".../House/Deep/x.mp3"). */

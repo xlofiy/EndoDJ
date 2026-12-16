@@ -120,9 +120,15 @@ FX → history → automix crossfade), with no console errors:
   sample-accurately on the audio clock (`Deck.playAt` / `PlayerCore.playAt`); the key shifter's grains are locked to the
   beat grid so every beat gets the same delay, which `audibleTimeAt` / `alignPhase` account for; a late start lands
   `cue + lateness` in (`followerStart`, `syncRatio`, half/double time); fresh analyses count bars from the first sound
-  (`anchorGrid`, `firstSound`). Known limit: grids analysed before this keep their old bar numbering, so tracks with a
-  silent lead-in can still plan the mix-out a few beats off until re-analysed (a one-time re-anchor in `app.ts` would fix
-  it, but `bpmConfidence === 1` doesn't reliably mark a hand-set grid). Half/double time is unit-tested only.
+  (`anchorGrid`, `firstSound`). Grids stored before that are re-anchored once on load (`reanchorStored`, persisted as
+  `TrackRecord.anchored`): never one marked `gridEdited` (set by every grid-editor save), only when the stored first beat
+  lies in silence before the first sound, and by whole bars only for legacy `bpmConfidence === 1` grids (maybe hand-set).
+  A manual skip blends at once and lands on the outgoing deck's phrase (incoming deck just started) or bars
+  (`alignPhase(leader, period)`). Aggressive's crossfader slam is scheduled on the audio clock with the bass swap
+  (`Engine.setCrossfader(x, at)`). A late start (e.g. "From the top" near a track's end) starts the next track at most a
+  phrase into its intro (`lateCue`), bars aligned, blending over what is left. Automix key shifts stay within −5…+2
+  semitones (`harmonicShift`): shifting up, the key shifter leaves faint ghost copies of transients (-28 dB at +2, -11 dB
+  at +5). Half/double time is unit-tested only.
 - **Session 9**: the Automix queue keeps its items; `PlaylistRecord.cursor` marks the next one (`src/library/queue.ts`,
   tested, keeps the cursor on the same item through edits); played rows dimmed, deck rows marked, ⇥ play next,
   From the top, top-bar status chip. Loading onto a playing deck replaces its track (swap after decoding); ⏏ eject.

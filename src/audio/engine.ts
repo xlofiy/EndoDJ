@@ -275,9 +275,10 @@ export class AudioEngine {
 
   // ------------------------------------------------------------------ mixer
 
-  setCrossfader(x: number): void {
+  /** @param at AudioContext time: a move scheduled on the audio clock (replaces moves scheduled from then on) */
+  setCrossfader(x: number, at?: number): void {
     this.crossfader = x;
-    this.applyCrossfader();
+    this.applyCrossfader(at);
   }
 
   setCrossfaderCurve(c: CrossfaderCurve): void {
@@ -285,11 +286,15 @@ export class AudioEngine {
     this.applyCrossfader();
   }
 
-  private applyCrossfader(): void {
-    const [a, b] = crossfaderGains(this.crossfader, this.crossfaderCurve);
-    const t = this.ctx.currentTime;
-    this.strips[0]?.xfade.gain.setTargetAtTime(a, t, 0.005);
-    this.strips[1]?.xfade.gain.setTargetAtTime(b, t, 0.005);
+  private applyCrossfader(at?: number): void {
+    const gains = crossfaderGains(this.crossfader, this.crossfaderCurve);
+    const t = at ?? this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const g = this.strips[i]?.xfade.gain;
+      if (!g) continue;
+      if (at !== undefined) g.cancelScheduledValues(t);
+      g.setTargetAtTime(gains[i], t, 0.005);
+    }
   }
 
   setMasterLevel(v: number): void {

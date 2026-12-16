@@ -6,7 +6,7 @@
  *   blend, so both tracks change phrase together.
  * - The blend always ends before the track does.
  */
-import { syncTempo } from '../audio/mixmath';
+import { beatAt, syncTempo, timeOfBeat } from '../audio/mixmath';
 import type { Section } from '../audio/sections';
 
 /** Calm: long blends at the outro (the original Automix). Aggressive: short club-style mixes into the next drop. */
@@ -108,4 +108,14 @@ export function blendPosition(t: number, style: 'fade' | 'layer', energy: MixEne
   if (t < edge) return (t / edge) * 0.5;
   if (t > 1 - edge) return 0.5 + ((t - (1 - edge)) / edge) * 0.5;
   return 0.5;
+}
+
+/**
+ * Where to count a late start from (leader track time): the planned mix point, moved on by whole 8-bar phrases so the
+ * incoming track starts at most a phrase into its intro, bars and phrases still aligned ("From the top" near a track's end
+ * would otherwise start the next one minutes in).
+ */
+export function lateCue(leader: Grid, planStart: number, leaderAt: number): number {
+  const late = beatAt(leader, leaderAt) - beatAt(leader, planStart);
+  return late > 32 ? timeOfBeat(leader, beatAt(leader, planStart) + 32 * Math.floor(late / 32)) : planStart;
 }

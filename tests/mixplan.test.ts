@@ -208,3 +208,14 @@ describe('Aggressive mixing', () => {
     expect([0, 0.0625, 0.125, 0.5, 0.875, 0.9375, 1].map((t) => blendPosition(t, 'layer', 'aggressive'))).toEqual([0, 0.25, 0.5, 0.5, 0.5, 0.75, 1]);
   });
 });
+
+describe('late start', async () => {
+  const { lateCue } = await import('../src/app/mixplan');
+  it('counts from the plan when less than a phrase late', () => {
+    expect(lateCue(grid, 100, 110)).toBe(100); // 20 beats late
+  });
+  it('moves on by whole phrases, so the next track starts at most a phrase in', () => {
+    expect(lateCue(grid, 100, 150)).toBe(148); // 100 beats late: 3 phrases on, 4 beats left
+    expect(lateCue(grid, 100, 116.5)).toBe(116); // 33 beats late
+  });
+});

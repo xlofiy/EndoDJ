@@ -104,3 +104,28 @@ describe('suggestions for two decks', () => {
     expect(list.map((m) => m.id)).toEqual(['y', 'x']);
   });
 });
+
+describe('harmonic shift', async () => {
+  const { harmonicShift } = await import('../src/app/suggest');
+  const { keyName, transpose } = await import('../src/audio/key');
+  const keys = Array.from({ length: 24 }, (_, i) => ({ tonic: i % 12, minor: i >= 12 }));
+  it('stays within -5…+2 semitones and only shifts into a matching key', () => {
+    for (const a of keys)
+      for (const b of keys) {
+        const s = harmonicShift(a, b);
+        expect(s).toBeGreaterThanOrEqual(-5);
+        expect(s).toBeLessThanOrEqual(2);
+        if (s !== 0) expect(keyMatch(keyName(transpose(a, s)), keyName(b))).toBeGreaterThanOrEqual(0.8);
+        // same mode: always reachable within ±2 (same or neighbouring Camelot number)
+        if (a.minor === b.minor) {
+          expect(Math.abs(s)).toBeLessThanOrEqual(2);
+          expect(keyMatch(keyName(transpose(a, s)), keyName(b))).toBeGreaterThanOrEqual(0.8);
+        }
+      }
+  });
+  it('takes the smallest shift', () => {
+    // A minor (8A) onto E minor (9A): already a match; onto B minor (10A): one step down to G minor? no, a whole tone: 8A→10A
+    expect(harmonicShift({ tonic: 9, minor: true }, { tonic: 4, minor: true })).toBe(0);
+    expect(Math.abs(harmonicShift({ tonic: 9, minor: true }, { tonic: 11, minor: true }))).toBeLessThanOrEqual(2);
+  });
+});

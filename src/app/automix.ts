@@ -15,8 +15,8 @@ import { findLoop } from '../loops/catalog';
 import { AUTOMIX_ID } from '../library/library';
 import { isLastTaken } from '../library/queue';
 import type { App } from './app';
-import { blendPosition, planAggressive, planMixOut, type MixEnergy, type MixPlan } from './mixplan';
-import { genreOf, keyMatch, loopsFor, LOOP_PREFIX } from './suggest';
+import { blendPosition, lateCue, planAggressive, planMixOut, type MixEnergy, type MixPlan } from './mixplan';
+import { genreOf, harmonicShift, keyMatch, loopsFor, LOOP_PREFIX } from './suggest';
 
 export interface AutomixSettings {
   /** 'fade': crossfade of `fadeSeconds`; 'layer': both songs play together for `blendBars` */
@@ -49,7 +49,7 @@ export class Automix {
   /** the planned (or running) blend out of the playing deck, in its track time — drawn on the waveforms */
   plan: (MixPlan & { deck: number; next: string }) | null = null;
   private planKey = '';
-  private transition: { from: Deck; to: Deck; start: number; end: number; startX: number; lows: [number, number]; swapped: boolean; swapAt: number | null; alignFrom: number | null } | null = null;
+  private transition: { from: Deck; to: Deck; start: number; end: number; startX: number; lows: [number, number]; swapped: boolean; swapAt: number | null; slamAt: number | null; alignFrom: number | null; alignBeats: number } | null = null;
   private loading = false;
   /** per deck: the queue item Automix loaded there (to notice the DJ replacing it) */
   private cued: (string | null)[] = [null, null];
@@ -264,10 +264,14 @@ export class Automix {
       const t = Math.min(1, Math.max(0, (from.time - start) / Math.max(0.1, end - start)));
       const target = to.index === 0 ? 0 : 1;
       if (tr.alignFrom !== null && eng.ctx.currentTime >= tr.alignFrom) {
-        to.alignPhase(from); // no-op once within 2 ms
+        // first onto the outgoing deck's bars / phrases (one seek while the incoming deck is still faded down), then the phase
+        to.alignPhase(from, tr.alignBeats); // no-op once within 2 ms
+        tr.alignBeats = 1;
         if (eng.ctx.currentTime > tr.alignFrom + 2) tr.alignFrom = null;
       }
-      eng.setCrossfader(startX + (target - startX) * blendPosition(t, this.settings.style, tr.swapAt === null ? 'calm' : 'aggressive'));
+      // after the slam (scheduled on the audio clock) the fader stays on the incoming side
+      if (tr.slamAt !== null && eng.ctx.currentTime >= tr.slamAt) eng.setCrossfader(target);
+      else eng.setCrossfader(startX + (target - startX) * blendPosition(t, this.settings.style, tr.swapAt === null ? 'calm' : 'aggressive'));
       if (tr.swapAt !== null && !tr.swapped) {
         // Aggressive: swap on the planned downbeat (the incoming drop); a timer, as the 100 ms tick would land late
         // the EQ acts on what is heard: count to the swap in heard time (the key shifter delays a deck by up to ~40 ms)
@@ -278,11 +282,9 @@ export class Automix {
           const at = eng.ctx.currentTime + Math.max(0, wait);
           eng.strips[from.index].set('low', 0, at);
           eng.strips[to.index].set('low', lows[to.index], at);
-          window.setTimeout(() => {
-            if (this.transition !== tr) return; // already finished or abandoned (EQ restored there, which cancels the scheduled swap)
-            eng.setCrossfader(target);
-            this.app.onControl?.();
-          }, Math.max(0, wait * 1000));
+          // the crossfader slam with it (an abandoned blend moves the fader now, which cancels it)
+          eng.setCrossfader(target, at);
+          tr.slamAt = at;
         }
       }
       // bass swap halfway, like a DJ: never two kick drums / bass lines at full level at once
@@ -294,7 +296,7 @@ export class Automix {
       this.app.onControl?.();
       if (!to.playing) {
         // the DJ stopped the incoming track: abandon the blend, the outgoing one carries on
-        eng.setCrossfader(from.index === 0 ? 0 : 1);
+        eng.setCrossfader(from.index === 0 ? 0 : 1, eng.ctx.currentTime);
         for (const i of [0, 1]) eng.strips[i].set('low', lows[i]);
         this.transition = null;
         this.plan = null;
@@ -351,9 +353,9 @@ export class Automix {
     const tf = Math.max(0.01, Math.abs(from.tempoFactor));
     // start the incoming deck on the audio clock, scheduled a moment ahead: on the 100 ms tick it came in up to a tick late, mid-kick
     if (!manual && from.time < plan.start - START_AHEAD * tf) return;
-    // started late (seeked past the plan): blend over what is left, at least 4 s
-    const start = Math.max(plan.start, from.time);
-    const end = Math.min(from.duration, Math.max(plan.end, start + 4));
+    // started by hand: blend now, over the planned length; started late (seeked past the plan): blend over what is left, at least 4 s
+    const start = manual ? from.time : Math.max(plan.start, from.time);
+    const end = Math.min(from.duration, manual ? start + (plan.end - plan.start) : Math.max(plan.end, start + 4));
     this.plan = { ...plan, start, end, deck: from.index, next: plan.next };
     if (!manual) {
       const fk = from.effectiveKey;
@@ -362,19 +364,22 @@ export class Automix {
         to.followTempo(from);
       }
       // key before the start: the key shifter's delay is part of the start time
-      if (this.settings.harmonic && fk && to.key && keyMatch(keyName(fk), keyName(to.key)) < 0.8) to.keySyncTo(from);
+      if (this.settings.harmonic && fk && to.key && keyMatch(keyName(fk), keyName(to.key)) < 0.8) {
+        to.setKeyLock(true);
+        to.setKeyShift(harmonicShift(to.key, fk));
+      }
       eng.strips[to.index].set('volume', Math.max(eng.strips[to.index].values.volume, 0.8));
       if (to.grid && from.grid) {
         const now = eng.ctx.currentTime;
         const at = now + Math.max(MIN_LEAD, (plan.start - from.audibleTimeAt(now)) / tf);
         // its cue (first beat, or Aggressive's cueIn) meets the plan start; late by d beats, it starts d beats in (× half / double time)
         const ratio = syncRatio(to.grid.bpm, from.effectiveBpm);
-        to.playAt(at, followerStart(from.grid, plan.start, from.audibleTimeAt(at), to.grid, to.time, ratio));
+        to.playAt(at, followerStart(from.grid, lateCue(from.grid, plan.start, from.audibleTimeAt(at)), from.audibleTimeAt(at), to.grid, to.time, ratio));
       } else to.play();
     }
     // started by hand without SYNC: beat-match it (the blend runs ~30 s); the phase once the worklet reports the new tempo and key-shifter delay
-    const align = manual && !to.synced && to.grid && from.grid;
-    if (align) {
+    const align = manual && to.grid && from.grid;
+    if (align && !to.synced) {
       to.synced = true;
       to.followTempo(from);
     }
@@ -382,7 +387,9 @@ export class Automix {
     eng.strips[to.index].set('low', 0); // incoming bass stays out until the swap
     // a planned swap only when it falls inside this blend (not after a manual start or a late seek)
     const swapAt = !manual && plan.swapAt !== undefined && plan.swapAt > start && plan.swapAt <= end ? plan.swapAt : null;
-    this.transition = { from, to, start, end, startX: eng.crossfader, lows, swapped: false, swapAt, alignFrom: align ? eng.ctx.currentTime + 0.3 : null };
+    // a skip lands on the outgoing deck's phrase when the incoming one just started from its top, else on its bars
+    const alignBeats = align && beatAt(to.grid!, to.time) < 32 ? 32 : 4;
+    this.transition = { from, to, start, end, startX: eng.crossfader, lows, swapped: false, swapAt, slamAt: null, alignFrom: align ? eng.ctx.currentTime + 0.3 : null, alignBeats };
     const blendSec = (end - start) / Math.max(0.01, Math.abs(from.tempoFactor));
     if (!this.layers[to.index] && this.settings.loopEveryMix) this.layers[to.index] = this.everyMixLoop(to, from);
     this.playLayer(to, from, blendSec);

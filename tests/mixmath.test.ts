@@ -358,3 +358,33 @@ describe('PlayerCore scheduled start', () => {
     expect(heard(p, 0)).toEqual([]);
   });
 });
+
+describe('bars / phrases and stored grids', () => {
+  it('phaseCorrection lines up bars and phrases, not only beats', async () => {
+    const { phaseCorrection: pc } = await import('../src/audio/mixmath');
+    const g = { bpm: 120, firstBeat: 0 }; // beat 0.5 s, bar 2 s
+    // leader on beat 5 (2nd beat of bar 2), follower on beat 2: beats already in phase
+    expect(pc(g, 2.5, g, 1, 1, 1)).toBeCloseTo(0);
+    expect(pc(g, 2.5, g, 1, 1, 4)).toBeCloseTo(-0.5); // to beat 1 (= 5 mod 4)
+    expect(pc(g, 2.5 + 0.1, g, 1, 1, 4)).toBeCloseTo(-0.4); // phase too
+    expect(pc(g, 13 * 0.5, g, 1, 1, 32)).toBeCloseTo(5.5); // beat 13 of the phrase: 11 beats on
+    expect(pc(g, 2.5, g, 0.5, 2, 4)).toBeCloseTo(0.5); // half time: leader beat 5 = follower beat 10 ≡ 2 (mod 4), follower on 1
+  });
+
+  it('re-anchors a legacy grid only when its first beat lies in silence', async () => {
+    const { reanchorStored } = await import('../src/audio/mixmath');
+    const legacy = { bpm: 120, firstBeat: 0.2 }; // phase only; the music starts at 1.2 s (beat 2)
+    expect(reanchorStored(legacy, 1.2, false, false)).toEqual({ bpm: 120, firstBeat: 1.2 });
+    expect(reanchorStored(legacy, 0.25, false, false)).toBeNull(); // first beat on the first sound
+    expect(reanchorStored(legacy, 1.2, true, false)).toBeNull(); // hand-edited: never
+    expect(reanchorStored({ bpm: 0, firstBeat: 0 }, 3, false, false)).toBeNull();
+  });
+
+  it('moves a possibly hand-set grid by whole bars only, keeping its downbeat', async () => {
+    const { reanchorStored } = await import('../src/audio/mixmath');
+    // downbeat set by hand on a 5 s lead-in, stored wrapped into the first bar (1 s); the first sound is a pickup at 4.5 s
+    const g = { bpm: 120, firstBeat: 1 };
+    expect(reanchorStored(g, 4.5, false, true)).toEqual({ bpm: 120, firstBeat: 3 }); // bar line before the pickup
+    expect(reanchorStored(g, 1.5, false, true)).toBeNull(); // less than a bar of silence
+  });
+});

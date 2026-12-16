@@ -18,7 +18,8 @@ import { withNameHint } from '../loops/catalog';
 import { parseKey } from '../audio/key';
 import { extractArtwork, extractTags, type Artwork, type Tags } from '../library/artwork';
 import { autoGainDb } from '../audio/loudness';
-import { downbeatAt, nudgeGrid, trimDbToKnob } from '../audio/mixmath';
+import { downbeatAt, nudgeGrid, reanchorStored, trimDbToKnob } from '../audio/mixmath';
+import { firstSound } from '../audio/waveform';
 import { Sampler } from './sampler';
 import { LOOP_PREFIX } from './suggest';
 
@@ -207,6 +208,16 @@ export class App {
     if (!current()) return true;
     deck.setAnalysis(bpmKnown ? null : { bpm: res.bpm, firstBeat: res.firstBeat }, res.waveform);
     const patch: Parameters<Library['update']>[1] = { duration: buffer.duration, ...this.extraPatch(rec, res.loudness, tags) };
+    // a grid stored before analyses counted bars from the first sound: re-anchor once (unless edited meanwhile)
+    const now = this.library.tracks.get(trackId);
+    if (bpmKnown && now && !now.anchored && deck.grid && deck.grid.firstBeat === now.firstBeat && deck.grid.bpm === now.bpm) {
+      const g = res.waveform ? reanchorStored(deck.grid, firstSound(res.waveform), !!now.gridEdited, now.bpmConfidence === 1) : null;
+      if (g) {
+        deck.setAnalysis(g, null);
+        patch.firstBeat = g.firstBeat;
+      }
+      patch.anchored = true;
+    }
     if (!loudnessKnown) this.applyAutoGain(deckIndex, res.loudness);
     if (!keyKnown) {
       patch.key = res.key ?? '';
@@ -218,6 +229,7 @@ export class App {
       patch.bpm = res.bpm;
       patch.firstBeat = res.firstBeat;
       patch.bpmConfidence = res.confidence;
+      patch.anchored = true;
     }
     await this.library.update(trackId, patch);
     this.engine.fx.updateParams();
@@ -255,6 +267,7 @@ export class App {
             patch.bpm = withNameHint(res.bpm, t.fileName);
             patch.firstBeat = res.firstBeat;
             patch.bpmConfidence = res.confidence;
+            patch.anchored = true;
           }
           if (t.key === undefined) patch.key = res.key ?? '';
           await this.library.update(t.id, patch);
@@ -335,7 +348,7 @@ export class App {
     if (!deck.track) return;
     deck.setAnalysis(grid, null);
     this.engine.fx.updateParams();
-    if (this.library.tracks.has(deck.track.id)) await this.library.update(deck.track.id, { bpm: grid.bpm, firstBeat: grid.firstBeat, bpmConfidence: 1 });
+    if (this.library.tracks.has(deck.track.id)) await this.library.update(deck.track.id, { bpm: grid.bpm, firstBeat: grid.firstBeat, bpmConfidence: 1, gridEdited: true });
   }
 
   /** Move the beat grid so that a beat falls on the current play position. */

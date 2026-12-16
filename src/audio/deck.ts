@@ -664,13 +664,15 @@ export class Deck {
     this.setTempoFactor(syncTempo(this.grid.bpm, leader.effectiveBpm));
   }
 
-  alignPhase(leader: Deck): void {
+  /** @param period beats to line up: 1 = beat phase, 4 = bars, 32 = phrases (never moves back before the first beat) */
+  alignPhase(leader: Deck, period = 1): void {
     if (!this.grid || !leader.grid) return;
     // compare what is heard (each deck's key shifter delays it differently); seek the render position
     const now = this.ctx.currentTime;
     const ratio = syncRatio(this.grid.bpm, leader.effectiveBpm);
     const lag = this.playing ? this.time - this.audibleTimeAt(now) : 0;
-    const corr = phaseCorrection(leader.grid, leader.audibleTimeAt(now), this.grid, this.time - lag, ratio);
+    let corr = phaseCorrection(leader.grid, leader.audibleTimeAt(now), this.grid, this.time - lag, ratio, period);
+    if (period > 1 && this.time + corr < this.grid.firstBeat - 0.05) corr += period * this.beatLen();
     if (Math.abs(corr) > 0.002) this.seek(this.time + corr);
   }
 
