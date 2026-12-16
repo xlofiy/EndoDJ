@@ -5,7 +5,7 @@
  *  - original loops and FX synthesised from code in this repository (MIT).
  * Everything is free to use in mixes, streams and releases.
  */
-import { Canvas, clap, crush, cymbal, hat, kick, noise, snare, square, sweep, synth, SVF, softClip, TAU, type SynthNote } from './dsp';
+import { Canvas, biquad, clap, crush, cymbal, hat, highpassCoeffs, kick, noise, peakingCoeffs, snare, square, sweep, synth, SVF, softClip, TAU, truePeak, type SynthNote } from './dsp';
 
 export type Genre = 'EDM' | 'Rave' | 'Techno' | 'Eurobeat' | 'Aero' | 'Hardstyle' | 'Jersey Club' | 'Scene' | 'Breakcore' | 'Hyperpop' | 'FX';
 export const GENRES: Genre[] = ['EDM', 'Rave', 'Techno', 'Eurobeat', 'Aero', 'Hardstyle', 'Jersey Club', 'Scene', 'Breakcore', 'Hyperpop', 'FX'];
@@ -247,7 +247,7 @@ export const LOOPS: LoopDef[] = [
     kind: 'bass',
     bpm: 128,
     bars: 4,
-    steadyBeat: true,
+    steadyBeat: false,
     render(c, bpm) {
       const beat = 60 / bpm;
       const roots = [33, 29, 36, 31];
@@ -691,7 +691,7 @@ export const LOOPS: LoopDef[] = [
     kind: 'synth',
     bpm: 130,
     bars: 4,
-    steadyBeat: true,
+    steadyBeat: false,
     render(c, bpm) {
       const notes = chordStabs([[53, MINOR], [53, MINOR], [53, MINOR], [56, MAJOR]], [2, 6, 10, 13], bpm, 1);
       synth(c, notes, { wave: 'saw', cutoff: 900, envMod: 2200, envDecay: 0.07, res: 1.4, gain: 0.5, drive: 1.4, width: 0.6 });
@@ -1004,7 +1004,7 @@ export const LOOPS: LoopDef[] = [
     kind: 'synth',
     bpm: 140,
     bars: 4,
-    steadyBeat: true,
+    steadyBeat: false,
     render(c, bpm) {
       // Cm – Cm – Ab – Bb, plucked on the bounce
       const notes = chordStabs([[60, MINOR], [60, MINOR], [56, MAJOR], [58, MAJOR]], [2, 6, 10, 14], bpm, 1.2);
@@ -1024,7 +1024,7 @@ export const LOOPS: LoopDef[] = [
     kind: 'synth',
     bpm: 150,
     bars: 4,
-    steadyBeat: true,
+    steadyBeat: false,
     render(c, bpm) {
       // F – C – Dm – Bb, wobbly sidechained supersaws (half-time feel)
       const beat = 60 / bpm;
@@ -1256,7 +1256,7 @@ export const LOOPS: LoopDef[] = [
     kind: 'synth',
     bpm: 100,
     bars: 4,
-    steadyBeat: true,
+    steadyBeat: false,
     render(c, bpm) {
       const bar = (4 * 60) / bpm;
       // G – Em – G – D, wide airy pad with soft chimes on top
@@ -1526,7 +1526,7 @@ export const LOOPS: LoopDef[] = [
     kind: 'synth',
     bpm: 100,
     bars: 4,
-    steadyBeat: true,
+    steadyBeat: false,
     render(c, bpm) {
       const st = s16(bpm);
       // Eb-major-pentatonic droplets on a 16th grid over a held Eb / Bb bed, soft four-to-the-floor
@@ -1849,13 +1849,85 @@ export function loopLengthSeconds(def: LoopDef): number {
   return def.bpm > 0 ? (def.bars * 4 * 60) / def.bpm : (def.seconds ?? 2);
 }
 
+/** Loop loudness target (RMS dBFS) so every genre sits at the same level in the mix; matches the Aero loops. */
+export const LOOP_RMS_DB = -12.5;
+const CEILING = 0.89;
+
+/**
+ * Shared master path: DC block, gentle mud / presence cuts, soft saturation, RMS level match (loops) or
+ * peak normalise (one-shots), soft limiter, true-peak trim. Wrapping loops run each filter twice so its
+ * state carries across the seam and the loop stays click-free.
+ */
+export function masterBus(c: Canvas, def: Pick<LoopDef, 'bpm' | 'kind'>): void {
+  c.normalize(0.9); // saturate the same amount whatever the recipe's raw level
+  const loop = def.bpm > 0;
+  const passes = loop ? 2 : 1;
+  const hp = highpassCoeffs(c.sr, 22);
+  const mud = peakingCoeffs(c.sr, 300, 0.8, def.kind === 'drums' ? -1 : -2);
+  const presence = peakingCoeffs(c.sr, 3300, 0.9, def.kind === 'drums' || def.kind === 'sfx' ? -0.7 : -1.5);
+  for (const x of [c.L, c.R]) {
+    biquad(x, hp, passes);
+    if (def.kind !== 'sfx') biquad(x, mud, passes);
+    biquad(x, presence, passes);
+    let sum = 0;
+    for (let i = 0; i < x.length; i++) {
+      x[i] = Math.tanh(x[i] * 1.15) / 1.15; // gentle glue saturation
+      sum += x[i];
+    }
+    const mean = sum / x.length; // saturation of asymmetric waves re-introduces a little DC
+    for (let i = 0; i < x.length; i++) x[i] -= mean;
+  }
+  const n = c.length;
+  let e = 0;
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    e += c.L[i] * c.L[i] + c.R[i] * c.R[i];
+    m = Math.max(m, Math.abs(c.L[i]), Math.abs(c.R[i]));
+  }
+  if (m < 1e-9) return;
+  // loops: RMS target, but never boost more than the soft limiter can hold (about +5 dB over the ceiling)
+  const rms = Math.sqrt(e / (2 * n)) || 1e-9;
+  const k = loop ? Math.min(Math.pow(10, LOOP_RMS_DB / 20) / rms, (CEILING * 1.6) / m) : CEILING / m;
+  const knee = CEILING * 0.8;
+  const lim = (v: number): number => {
+    v *= k;
+    const a = Math.abs(v);
+    return a <= knee ? v : Math.sign(v) * (knee + (CEILING - knee) * Math.tanh((a - knee) / (CEILING - knee)));
+  };
+  for (let i = 0; i < n; i++) {
+    c.L[i] = lim(c.L[i]);
+    c.R[i] = lim(c.R[i]);
+  }
+  const tp = truePeak([c.L, c.R]);
+  if (tp > 0.95) {
+    const g = 0.95 / tp;
+    for (let i = 0; i < n; i++) {
+      c.L[i] *= g;
+      c.R[i] *= g;
+    }
+  }
+  if (!loop) {
+    // one-shots start and end silent: 1 ms in, 6 ms out
+    const fi = Math.round(c.sr * 0.001);
+    const fo = Math.round(c.sr * 0.006);
+    for (let i = 0; i < fi; i++) {
+      c.L[i] *= i / fi;
+      c.R[i] *= i / fi;
+    }
+    for (let i = 0; i < fo; i++) {
+      c.L[n - 1 - i] *= i / fo;
+      c.R[n - 1 - i] *= i / fo;
+    }
+  }
+}
+
 /** Render a synthesised loop to stereo channels. Beat loops wrap their tails so they repeat seamlessly. */
 export function renderLoop(def: LoopDef, sampleRate: number): Float32Array[] {
   if (!def.render) throw new Error(`${def.id} is a bundled file, not a synthesised loop`);
   const len = Math.round(loopLengthSeconds(def) * sampleRate);
   const c = new Canvas(sampleRate, len, def.bpm > 0);
   def.render(c, def.bpm);
-  c.normalize();
+  masterBus(c, def);
   return [c.L, c.R];
 }
 

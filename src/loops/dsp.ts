@@ -57,7 +57,7 @@ export function crush(x: number, bits: number): number {
   return Math.round(x * s) / s;
 }
 
-/** Polyblep-free naive oscillators are fine at these (short, filtered) uses. */
+/** Naive (aliasing) oscillators: fine for noise-like metal; the synth voices use the PolyBLEP versions below. */
 export function saw(phase: number): number {
   return 2 * (phase - Math.floor(phase + 0.5));
 }
@@ -67,6 +67,79 @@ export function square(phase: number, pw = 0.5): number {
 export function tri(phase: number): number {
   const p = phase - Math.floor(phase);
   return 4 * Math.abs(p - 0.5) - 1;
+}
+
+/** PolyBLEP residual: smooths the step of a band-limited oscillator (t = phase in [0,1), dt = freq / sr). */
+function blep(t: number, dt: number): number {
+  if (t < dt) {
+    const x = t / dt;
+    return x + x - x * x - 1;
+  }
+  if (t > 1 - dt) {
+    const x = (t - 1) / dt;
+    return x * x + x + x + 1;
+  }
+  return 0;
+}
+/** Band-limited saw (same shape as `saw`, falling edge smoothed). */
+export function sawBL(phase: number, dt: number): number {
+  const t = phase - Math.floor(phase);
+  return 2 * t - 1 - blep(t, dt);
+}
+/** Band-limited pulse. */
+export function squareBL(phase: number, dt: number, pw = 0.5): number {
+  const t = phase - Math.floor(phase);
+  let t2 = t + 1 - pw;
+  t2 -= Math.floor(t2);
+  return (t < pw ? 1 : -1) + blep(t, dt) - blep(t2, dt);
+}
+
+/** Bus-processing biquads and level tools (shared render path, see catalog.renderLoop). */
+export function peakingCoeffs(sr: number, f0: number, q: number, gainDb: number): number[] {
+  const A = Math.pow(10, gainDb / 40);
+  const w = (TAU * f0) / sr;
+  const al = Math.sin(w) / (2 * q);
+  const a0 = 1 + al / A;
+  const c = Math.cos(w);
+  return [(1 + al * A) / a0, (-2 * c) / a0, (1 - al * A) / a0, (-2 * c) / a0, (1 - al / A) / a0];
+}
+export function highpassCoeffs(sr: number, f0: number, q = 0.707): number[] {
+  const w = (TAU * f0) / sr;
+  const al = Math.sin(w) / (2 * q);
+  const c = Math.cos(w);
+  const a0 = 1 + al;
+  return [(1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, (-2 * c) / a0, (1 - al) / a0];
+}
+/** Run a biquad ([b0,b1,b2,a1,a2]) in place; `passes` 2 on a wrapping loop carries the state across the seam. */
+export function biquad(x: Float32Array, k: number[], passes = 1): void {
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let p = 0; p < passes; p++)
+    for (let i = 0; i < x.length; i++) {
+      const v = x[i];
+      const y = k[0] * v + k[1] * x1 + k[2] * x2 - k[3] * y1 - k[4] * y2;
+      x2 = x1; x1 = v; y2 = y1; y1 = y;
+      if (p === passes - 1) x[i] = y;
+    }
+}
+/** Peak level after 4x cubic oversampling (what a DAC / codec can reach). */
+export function truePeak(chs: Float32Array[]): number {
+  let m = 0;
+  for (const x of chs) for (let i = 0; i < x.length; i++) m = Math.max(m, Math.abs(x[i]));
+  let tp = m;
+  for (const x of chs)
+    for (let i = 1; i < x.length - 2; i++) {
+      if (Math.abs(x[i]) < m * 0.5 && Math.abs(x[i + 1]) < m * 0.5) continue;
+      const y0 = x[i - 1], y1 = x[i], y2 = x[i + 1], y3 = x[i + 2];
+      for (let f = 1; f < 4; f++) {
+        const t = f / 4;
+        tp = Math.max(tp, Math.abs(y1 + 0.5 * t * (y2 - y0 + t * (2 * y0 - 5 * y1 + 4 * y2 - y3 + t * (3 * (y1 - y2) + y3 - y0)))));
+      }
+    }
+  return tp;
+}
+/** Short fade in / longer fade out for one-shot voices: no clicks at the start or the truncated tail. */
+function edge(i: number, n: number, sr: number): number {
+  return Math.min(1, i / (0.0006 * sr)) * Math.min(1, (n - i) / (0.004 * sr));
 }
 
 /** A stereo render target that wraps sounds past the end back to the start (seamless loops). */
@@ -126,8 +199,9 @@ export function kick(c: Canvas, t: number, o: KickOpts = {}): void {
     phase += f / c.sr;
     const env = Math.exp(-s / decay);
     let x = Math.sin(TAU * phase) * env;
-    if (i < c.sr * 0.004) x += click * (1 - i / (c.sr * 0.004)) * (i % 2 ? 1 : -1) * 0.5;
-    const y = softClip(x, drive) * gain;
+    // beater click: a short 2.4 kHz tick (the old +/- alternating sample was a full-scale 22 kHz spike)
+    x += click * 0.5 * Math.sin(TAU * 2400 * s) * Math.exp(-s / 0.0018);
+    const y = softClip(x, drive) * gain * edge(i, n, c.sr);
     c.add(start + i, y);
   }
 }
@@ -144,7 +218,7 @@ export function snare(c: Canvas, t: number, seed: number, o: { tone?: number; de
     const body = Math.sin(TAU * tone * s) * Math.exp(-s / 0.04) * 0.6;
     const [, band, high] = f.process(rnd());
     const nz = (band + high * 0.5) * Math.exp(-s / decay);
-    c.add(start + i, (body + nz) * gain);
+    c.add(start + i, (body + nz) * gain * edge(i, n, c.sr));
   }
 }
 
@@ -160,7 +234,8 @@ export function clap(c: Canvas, t: number, seed: number, gain = 0.8): void {
     let env = Math.exp(-s / 0.09);
     for (const off of [0, 0.011, 0.022]) if (s >= off && s < off + 0.01) env += Math.exp(-(s - off) / 0.004);
     const [, band] = f.process(rnd());
-    c.add(start + i, band * env * gain * 1.6, band * env * gain * 1.4);
+    const e = edge(i, n, c.sr);
+    c.add(start + i, band * env * gain * 1.6 * e, band * env * gain * 1.4 * e);
   }
 }
 
@@ -173,7 +248,7 @@ export function hat(c: Canvas, t: number, seed: number, o: { decay?: number; gai
   const n = Math.round(decay * 6 * c.sr);
   for (let i = 0; i < n; i++) {
     const [, , high] = f.process(rnd());
-    const v = high * Math.exp(-i / (decay * c.sr)) * gain;
+    const v = high * Math.exp(-i / (decay * c.sr)) * gain * edge(i, n, c.sr);
     c.add(start + i, v * (1 - pan * 0.5), v * (1 + pan * 0.5));
   }
 }
@@ -189,7 +264,7 @@ export function cymbal(c: Canvas, t: number, seed: number, decay = 0.6, gain = 0
     const s = i / c.sr;
     const metal = square(5170 * s) * square(7230 * s) * 0.3;
     const [, band, high] = f.process(rnd() + metal);
-    const v = (band * 0.4 + high) * Math.exp(-s / decay) * gain;
+    const v = (band * 0.4 + high) * Math.exp(-s / decay) * gain * edge(i, n, c.sr);
     c.add(start + i, v, v * 0.9);
   }
 }
@@ -246,15 +321,16 @@ export function synth(c: Canvas, notes: SynthNote[], o: VoiceOpts, seed = 1): vo
       for (let v = 0; v < voices; v++) {
         const spread = voices > 1 ? (v / (voices - 1)) * 2 - 1 : 0;
         const det = Math.pow(2, ((o.detune ?? 0) * spread) / 1200);
-        phases[v] += (f * det) / c.sr;
+        const dt = Math.min(0.45, (f * det) / c.sr);
+        phases[v] += dt;
         const p = phases[v];
         let x: number;
         switch (o.wave) {
           case 'square':
-            x = square(p);
+            x = squareBL(p, dt);
             break;
           case 'pulse':
-            x = square(p, 0.25 + 0.2 * Math.sin(TAU * 0.7 * s + v));
+            x = squareBL(p, dt, 0.25 + 0.2 * Math.sin(TAU * 0.7 * s + v));
             break;
           case 'sine':
             x = Math.sin(TAU * p);
@@ -263,7 +339,7 @@ export function synth(c: Canvas, notes: SynthNote[], o: VoiceOpts, seed = 1): vo
             x = tri(p);
             break;
           default:
-            x = saw(p);
+            x = sawBL(p, dt);
         }
         const pan = spread * (o.width ?? 0.6);
         l += x * (1 - pan) / voices;
@@ -281,7 +357,8 @@ export function synth(c: Canvas, notes: SynthNote[], o: VoiceOpts, seed = 1): vo
       amp *= vel * (nt.accent ? 1.2 : 1) * (o.gain ?? 0.5);
       if (o.pump) {
         const ph = ((nt.t + s) % o.pump.beat) / o.pump.beat;
-        amp *= 1 - o.pump.depth * Math.exp(-ph * 6);
+        // 1 ms ramp into the duck: an instant gain step on every beat clicks
+        amp *= 1 - o.pump.depth * Math.exp(-ph * 6) * Math.min(1, (ph * o.pump.beat) / 0.001);
       }
       if (o.drive) {
         yl = softClip(yl, o.drive);

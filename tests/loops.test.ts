@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import notices from '../docs/THIRD_PARTY.md?raw';
 
 const shippedFiles = Object.keys(import.meta.glob('../public/loops/*.ogg')).map((p) => p.split('/').pop());
+import { truePeak } from '../src/loops/dsp';
 import { detectBeatGrid } from '../src/audio/bpm';
 import { camelot, detectKey, parseKey } from '../src/audio/key';
 import { syncTempo } from '../src/audio/mixmath';
@@ -30,26 +31,39 @@ describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
       let peak = 0;
       let energy = 0;
       let finite = true;
+      let dc = 0;
       for (let i = 0; i < L.length; i++) {
         finite &&= Number.isFinite(L[i]) && Number.isFinite(R[i]); // one expect per sample made this slow on CI
         peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
         energy += L[i] * L[i];
+        dc += L[i] + R[i];
       }
       expect(finite).toBe(true);
       expect(peak).toBeLessThanOrEqual(0.8901);
-      expect(peak).toBeGreaterThan(0.5); // normalised, not silent
+      expect(peak).toBeGreaterThan(0.3); // not silent (squashed hardstyle / breakcore sit lowest)
+      expect(Math.abs(dc / (2 * L.length))).toBeLessThan(0.002); // no DC offset
+      expect(truePeak([L, R])).toBeLessThanOrEqual(0.951); // inter-sample peaks stay under 0 dBFS with headroom
+      if (def.bpm > 0) {
+        // level-matched across genres (LOOP_RMS_DB = -12.5, a little lower where the limiter caps spiky material)
+        const rms = 10 * Math.log10(energy / L.length);
+        expect(rms).toBeGreaterThan(-15);
+        expect(rms).toBeLessThan(-11.5);
+      } else {
+        // one-shots start and end silent (no click when triggered or cut)
+        expect(Math.max(Math.abs(L[0]), Math.abs(R[0]), Math.abs(L[L.length - 1]), Math.abs(R[R.length - 1]))).toBeLessThan(0.002);
+      }
       expect(energy / L.length).toBeGreaterThan(1e-5);
       if (def.bpm > 0) {
         // seamless wrap: the jump from the last sample to the first is no bigger than any step inside the loop
         let step = 0;
         for (let i = 1; i < L.length; i++) step = Math.max(step, Math.abs(L[i] - L[i - 1]), Math.abs(R[i] - R[i - 1]));
-        expect(Math.max(Math.abs(L[0] - L[L.length - 1]), Math.abs(R[0] - R[R.length - 1]))).toBeLessThanOrEqual(step);
+        expect(Math.max(Math.abs(L[0] - L[L.length - 1]), Math.abs(R[0] - R[R.length - 1]))).toBeLessThanOrEqual(step * 0.6);
       }
       if (def.genre === 'Aero' && def.bpm > 0) {
         // level-matched to the first Aero loops (about -12.5 dB RMS); kick-less tops sit lower but sound as loud
         const rmsDb = 10 * Math.log10(energy / L.length);
-        expect(rmsDb).toBeGreaterThan(-17);
-        expect(rmsDb).toBeLessThan(-9);
+        expect(rmsDb).toBeGreaterThan(-15);
+        expect(rmsDb).toBeLessThan(-11);
       }
     });
 
