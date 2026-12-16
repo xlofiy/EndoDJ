@@ -42,6 +42,7 @@ const GENRE_COLORS: Record<Genre, string> = {
   Breakcore: '#d9542b',
   Hyperpop: '#8a4fd8',
   FX: '#5d7591',
+  'DJ FX': '#e8a317',
 };
 
 export function esc(s: string): string {
@@ -868,7 +869,7 @@ export class LibraryView {
         <button data-act="preview" class="pv" title="Preview in the headphones">${previewing === l.id ? '■' : '▶'}</button>
         <span class="name">${esc(l.name)}</span>
         <span class="meta">${l.kind === 'sfx' ? 'one-shot' : l.kind} · ${l.bpm > 0 ? `${l.bpm} BPM · ${l.bars} bars` : `${loopLengthSeconds(l).toFixed(1)} s`}${l.key ? ` · ${keyCell(l.key)}` : ''}</span>
-        <span class="src">${l.credit ? `<a href="${esc(l.credit.url)}" target="_blank" rel="noopener noreferrer" title="CC0 — ${esc(l.credit.title)}">${esc(l.credit.author)} ↗</a>` : 'EndoDJ'}</span>
+        <span class="src">${l.credit ? `<a href="${esc(l.credit.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.credit.license)} — ${esc(l.credit.title)}">${esc(l.credit.author)} ↗</a>` : 'EndoDJ'}</span>
         <span class="acts"><button data-act="deck" data-deck="0" title="Load onto deck A">A</button><button data-act="deck" data-deck="1" title="Load onto deck B">B</button><button data-act="pad" title="Put on the next free sampler pad">+ Pad</button></span>
       </div>`;
     const sections = GENRES.map((g) => ({ g, list: loops.filter((l) => l.genre === g) })).filter((x) => x.list.length);
@@ -888,7 +889,7 @@ export class LibraryView {
           ({ g, list }) => `<section><h4><i style="background:${GENRE_COLORS[g]}"></i>${g === 'FX' ? 'FX &amp; one-shots' : g}<span class="count">${list.length}</span></h4>${list.map(row).join('')}</section>`,
         )
         .join('')}
-      <p class="note">Loops are CC0 (credited) or made by EndoDJ — free to use in mixes, streams and releases. Loaded on a deck they
+      <p class="note">Loops are CC0, public domain or CC-BY (credited: keep the author's name with anything you publish) or made by EndoDJ — free to use in mixes, streams and releases. Loaded on a deck they
         follow the playing deck's BPM and key.</p>`;
     root.querySelectorAll<HTMLButtonElement>('[data-genre]').forEach((b) => {
       b.onclick = () => {

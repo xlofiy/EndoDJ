@@ -7,8 +7,11 @@
  */
 import { Canvas, biquad, clap, crush, cymbal, hat, highpassCoeffs, kick, noise, peakingCoeffs, snare, square, sweep, synth, SVF, softClip, TAU, truePeak, type SynthNote } from './dsp';
 
-export type Genre = 'EDM' | 'Rave' | 'Techno' | 'Eurobeat' | 'Aero' | 'Hardstyle' | 'Jersey Club' | 'Scene' | 'Breakcore' | 'Hyperpop' | 'FX';
-export const GENRES: Genre[] = ['EDM', 'Rave', 'Techno', 'Eurobeat', 'Aero', 'Hardstyle', 'Jersey Club', 'Scene', 'Breakcore', 'Hyperpop', 'FX'];
+export type Genre = 'EDM' | 'Rave' | 'Techno' | 'Eurobeat' | 'Aero' | 'Hardstyle' | 'Jersey Club' | 'Scene' | 'Breakcore' | 'Hyperpop' | 'FX' | 'DJ FX';
+export const GENRES: Genre[] = ['EDM', 'Rave', 'Techno', 'Eurobeat', 'Aero', 'Hardstyle', 'Jersey Club', 'Scene', 'Breakcore', 'Hyperpop', 'FX', 'DJ FX'];
+
+/** licences allowed for bundled audio (redistributable; CC-BY needs the visible credit) */
+export type License = 'CC0' | 'PD' | 'CC-BY 3.0' | 'CC-BY 4.0';
 
 export interface LoopDef {
   id: string;
@@ -28,7 +31,7 @@ export interface LoopDef {
   render?: (c: Canvas, bpm: number) => void;
   /** bundled recordings: file name in public/loops/ (starts on a downbeat, exact bar length) */
   file?: string;
-  credit?: { title: string; author: string; url: string; license: 'CC0' };
+  credit?: { title: string; author: string; url: string; license: License };
 }
 
 const OGA = 'https://opengameart.org/content/';
@@ -166,6 +169,56 @@ const BUNDLED: LoopDef[] = [
       steadyBeat: false,
       file: `${id}.ogg`,
       credit: { title, author, url: OGA + page, license: 'CC0' },
+    }),
+  ),  // DJ FX: horns, sirens, crowd, rewinds, hits (OpenGameArt + Wikimedia Commons, see docs/THIRD_PARTY.md)
+  ...(
+    [
+      ["djfx-applause", "Applause", 4.4, "applause", "Blender Foundation", "https://opengameart.org/content/applause", 'CC-BY 3.0'],
+      ["djfx-record-scratch", "Record Scratch", 0.32, "record-scratch", "Raccoonanimator", "https://opengameart.org/content/scratch-speed", 'CC-BY 3.0'],
+      ["djfx-gun-reload", "Gun Reload", 0.9, "gun-reload", "StarNinjas", "https://opengameart.org/content/2-gun-reloads", 'CC0'],
+      ["djfx-foghorn", "Foghorn", 2.18, "foghorn", "Musheran", "https://opengameart.org/content/foghorn-kinda-gross", 'CC0'],
+      ["djfx-facility-siren", "Facility Siren", 4.4, "facility-siren", "FiveBrosStopMosYT", "https://opengameart.org/content/facility-alert-siren", 'CC-BY 4.0'],
+      ["djfx-laser-1", "Laser Zap", 1.43, "laser-1", "Macro", "https://opengameart.org/content/laser-1", 'CC-BY 3.0'],
+      ["djfx-slide-whistle-down", "Slide Whistle", 1.17, "slide-whistle-down", "Joe DeShon", "https://opengameart.org/content/slide-whistle-down", 'CC-BY 3.0'],
+      ["djfx-steam-whistle", "Steam Whistle", 2.32, "steam-whistle", "bart", "https://opengameart.org/content/steam-whistle", 'CC0'],
+      ["djfx-bicycle-horn", "Bike Horn", 0.71, "bicycle-horn", "AntumDeluge", "https://opengameart.org/content/bicycle-horn", 'CC0'],
+      ["djfx-alarm-siren", "Alarm", 2.0, "alarm-siren", "Frenchyboy", "https://opengameart.org/content/alarm-2", 'CC0'],
+      ["djfx-bang-firework", "Firework Bang", 0.46, "bang-firework", "rubberduck", "https://opengameart.org/content/25-cc0-bang-firework-sfx", 'CC0'],
+      ["djfx-laser-pew", "Pew", 0.39, "laser-pew", "sketcherskt", "https://opengameart.org/content/pew-laser-fire-sound", 'CC0'],
+      ["djfx-atari-boom", "Atari Boom", 1.18, "atari-boom", "dklon", "https://opengameart.org/content/atari-booms", 'CC-BY 3.0'],
+      ["djfx-gunshot", "Gunshot", 0.59, "gunshot", "hingydunyas", "https://opengameart.org/content/gunshot-sound-effect", 'CC0'],
+      ["djfx-whoosh-air", "Air Whoosh", 1.3, "whoosh-air", "Almitory", "https://opengameart.org/content/air-woosh-move", 'CC0'],
+      ["djfx-gravity-inverter", "Gravity Sweep", 0.84, "gravity-inverter", "fvcalderan", "https://opengameart.org/content/gravity-inverter", 'CC0'],
+      ["djfx-siren-civil-defense-siren-waver", "Air-Raid Siren", 4.4, "Civil defense siren (waver)", "Techtonic", "https://commons.wikimedia.org/wiki/File:Civil-defense-siren-waver.ogg", 'PD'],
+      ["djfx-siren-american-police-siren", "Police Siren", 4.4, "American police siren", "lezer", "https://commons.wikimedia.org/wiki/File:American_police_siren_i.ogg", 'PD'],
+      ["djfx-horn-foghorn-blast", "Lighthouse Horn", 4.4, "Foghorn blast", "Elwood P. Dowd", "https://commons.wikimedia.org/wiki/File:Original_foghorn_at_East_Brother_Island_Lighthouse.ogg", 'CC0'],
+      ["djfx-horn-car-horn", "Car Horn", 2.33, "Car horn", "15HPanska_Ruttner_Jan", "https://commons.wikimedia.org/wiki/File:Car_Horn.wav", 'CC0'],
+      ["djfx-whistle-referee-whistle", "Referee Whistle", 1.29, "Referee whistle", "SpliceSound", "https://commons.wikimedia.org/wiki/File:218318_splicesound_referee-whistle-blow-gymnasium.wav", 'CC0'],
+      ["djfx-crowd-applause", "Crowd Applause", 4.4, "Applause", "Sandermotions", "https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav", 'CC0'],
+      ["djfx-crowd-applause-short", "Applause Burst", 4.4, "Applause (short)", "thore", "https://commons.wikimedia.org/wiki/File:Applause_i.ogg", 'PD'],
+      ["djfx-bell-ship-bell", "Ship Bell", 4.4, "Ship bell", "Work With Sounds / Museum of Municipal Engineering", "https://commons.wikimedia.org/wiki/File:WWS_ShipSodekshipsbell.ogg", 'CC-BY 4.0'],
+      ["djfx-gong-echo-bong", "Echo Bong", 2.12, "Echo bong", "Shawn Eary", "https://commons.wikimedia.org/wiki/File:Echo_Bong.wav", 'CC0'],
+      ["djfx-rewind-rewind-retrocedendo", "Rewind", 1.15, "Rewind (Retrocedendo)", "Rafael Tavares Juliani", "https://commons.wikimedia.org/wiki/File:Retrocedendo.ogg", 'CC0'],
+      ["djfx-whoosh-fuu-whoosh", "Whoosh", 0.37, "Fuu whoosh", "Rafaeljuliani", "https://commons.wikimedia.org/wiki/File:Fuu_som.ogg", 'CC0'],
+      ["djfx-impact-sonic-boom", "Sonic Boom", 4.4, "Sonic boom", "AirMan", "https://commons.wikimedia.org/wiki/File:Sonic-boom-massive-sound.ogg", 'CC-BY 3.0'],
+      ["djfx-horn-fog-signal-horn", "Fog Signal", 4.4, "Fog signal horn", "Tvabutzku1234", "https://commons.wikimedia.org/wiki/File:Fog_signal_Bremerhaven.ogg", 'CC0'],
+      ["djfx-gunshot-gunshots", "Gunshots", 4.4, "Gunshots", "aradlaw", "https://commons.wikimedia.org/wiki/File:Gunshots_8.ogg", 'PD'],
+      ["djfx-bell-church-bell", "Church Bell", 4.4, "Church bell", "milo", "https://commons.wikimedia.org/wiki/File:Cloche_de_l%27Eglise_de_Sainte-Marie-des-Batignolles.ogg", 'CC0'],
+      ["djfx-rewind-rewinding", "Rewinding", 4.4, "Rewinding", "ezwa", "https://commons.wikimedia.org/wiki/File:Rewinding_an_automatic.ogg", 'PD'],
+      ["djfx-horn-crowd-applause-with-air-horns", "Crowd + Air Horns", 4.4, "Crowd applause with air horns", "WebbFilmsUK", "https://commons.wikimedia.org/wiki/File:F1-Race-Crowd-Applause-Air-Horns.wav", 'CC-BY 4.0'],
+    ] as const
+  ).map(
+    ([id, name, seconds, title, author, url, license]): LoopDef => ({
+      id,
+      name,
+      genre: 'DJ FX',
+      kind: 'sfx',
+      bpm: 0,
+      bars: 0,
+      seconds,
+      steadyBeat: false,
+      file: `${id}.ogg`,
+      credit: { title, author, url, license },
     }),
   ),
 ];

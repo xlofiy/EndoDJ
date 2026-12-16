@@ -114,15 +114,16 @@ describe('Aero drum loops', () => {
   });
 });
 
-describe('bundled CC0 sounds', () => {
+describe('bundled sounds', () => {
   const bundled = LOOPS.filter((l) => l.file);
-  it('ship a file and a CC0 credit for every bundled sound (and no unlisted files)', () => {
+  it('ship a file and a redistributable credit for every bundled sound (and no unlisted files)', () => {
     expect(shippedFiles.sort()).toEqual(bundled.map((l) => l.file).sort());
     expect(bundled.length).toBeGreaterThanOrEqual(10);
     for (const l of bundled) {
       expect(shippedFiles).toContain(l.file);
-      expect(l.credit?.license).toBe('CC0');
-      expect(l.credit?.url).toMatch(/^https:\/\/opengameart\.org\/content\//);
+      expect(['CC0', 'PD', 'CC-BY 3.0', 'CC-BY 4.0']).toContain(l.credit?.license);
+      expect(l.credit?.url).toMatch(/^https:\/\/(opengameart\.org\/content|commons\.wikimedia\.org\/wiki)\//);
+      if (l.credit?.license !== 'CC0') expect(l.credit?.author, l.id).toBeTruthy();
     }
   });
   it('are all credited in docs/THIRD_PARTY.md', () => {
