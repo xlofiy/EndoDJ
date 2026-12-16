@@ -13,18 +13,25 @@ float crClock() {
 float crRings(float r, float x, float amp) {
   float s = 0.0;
   float f = 1.0 / (1.0 + 0.35 * r), df = -0.35 * f * f; // spreading falloff
+  float ph = CR_K * (r - x * CR_V);
+  float sn = sin(ph), cs = cos(ph);
+  const float RC = 0.202570, RS = 0.979268; // cos / sin of CR_K * CR_V: the phase falls by this every ring
   for (int k = 0; k < 4; k++) {
     float a = x + float(k);
     float e = smoothstep(0.0, 0.25, a) * (1.0 - a * 0.25); // born at 0, gone by age 4
     float d = a * CR_V - r; // distance behind the front
     float w = d > 0.0 ? exp(-d * 0.55) : exp(-d * d * 30.0);
     float dw = d > 0.0 ? -0.55 * w : -60.0 * d * w; // dW/dd
-    float ph = CR_K * (r - a * CR_V);
-    float sn = sin(ph), cs = cos(ph);
     // h = amp e sn w f, with dd/dr = -1
     s += amp * e * (CR_K * cs * w * f + sn * dw * f + sn * w * df);
+    float s2 = sn * RC - cs * RS; cs = cs * RC + sn * RS; sn = s2; // phase - K V
   }
   return s * smoothstep(0.0, 0.35, r); // no cusp at the source, where the slope direction flips
+}
+/* a long soft strip light at azimuth az (the drift is already in ang) and elevation el */
+float crStrip(float ang, float y, float az, float el) {
+  float daz = abs(mod(ang - az, 6.28318) - 3.14159);
+  return smoothstep(0.32, 0.2, daz) * smoothstep(0.13, 0.06, abs(y - el));
 }
 /* studio dome: steel low, white high, an off-zenith softbox and soft lime / cyan / white panels that turn with the mids */
 vec3 crDome(vec3 d) {
@@ -35,15 +42,13 @@ vec3 crDome(vec3 d) {
   col += vec3(0.25) * smoothstep(0.9, 0.99, dot(d, normalize(vec3(0.35, 1.0, 0.25)))); // softbox
   float sp = uTime * 0.07 + uMid * 0.3; // the lights drift, never jump, with the mids
   vec3 lime = vec3(0.55, 0.92, 0.25), cyan = vec3(0.35, 0.8, 0.97);
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    float az = fi * 1.2566 + sp + 0.4 * sin(fi * 3.1);
-    float el = 0.4 + 0.3 * fract(fi * 0.618);
-    float daz = abs(mod(atan(d.z, d.x) - az + 3.14159, 6.28318) - 3.14159);
-    float k = smoothstep(0.32, 0.2, daz) * smoothstep(0.13, 0.06, abs(y - el)); // long soft strip lights
-    vec3 pc = i == 1 || i == 3 ? vec3(1.2) : mix(lime, cyan, fract(fi * 0.5 + uMid * 0.5) > 0.5 ? 1.0 - uMid : uMid);
-    col = mix(col, pc, k); // steady: these are lights
-  }
+  vec3 pcE = mix(lime, cyan, fract(uMid * 0.5) > 0.5 ? 1.0 - uMid : uMid); // strips 0, 2, 4 (1 and 3 are white)
+  float ang = atan(d.z, d.x) - sp + 3.14159; // once, not per strip; strip azimuths and elevations are constants
+  col = mix(col, pcE, crStrip(ang, y, 0.00000, 0.40000));
+  col = mix(col, vec3(1.2), crStrip(ang, y, 1.27323, 0.58540));
+  col = mix(col, pcE, crStrip(ang, y, 2.47996, 0.47080));
+  col = mix(col, vec3(1.2), crStrip(ang, y, 3.81958, 0.65620));
+  col = mix(col, pcE, crStrip(ang, y, 4.96016, 0.54160)); // steady: these are lights
   return col;
 }
 float crBall(vec3 ro, vec3 rd, vec3 c) {

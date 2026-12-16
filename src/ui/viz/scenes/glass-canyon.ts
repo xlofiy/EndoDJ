@@ -38,12 +38,13 @@ vec3 gcSky(vec3 rd) {
 }
 vec3 gcHaze(vec3 rd) { return mix(vec3(0.72, 0.87, 0.9), vec3(0.85, 0.93, 1.0), smoothstep(-0.1, 0.3, rd.y)); }
 /* terrain colour: grass ledges, warm banded rock risers, white cascades in their cells */
+float gcT; // distance of the shaded point: moss and cascades are lost in the haze far away
 vec3 gcGround(vec3 p, vec3 n) {
   vec3 L = sunDir();
   float flat_ = smoothstep(0.45, 0.8, n.y);
   vec3 rock = mix(vec3(0.72, 0.6, 0.48), vec3(0.85, 0.75, 0.6), 0.5 + 0.5 * sin(p.y * 3.0 + noise(p.xz * 0.3) * 2.0));
   vec3 grass = mix(vec3(0.28, 0.6, 0.22), vec3(0.5, 0.75, 0.28), noise(p.xz * 0.4));
-  rock = mix(rock, vec3(0.42, 0.6, 0.32), smoothstep(0.35, 0.75, noise(p.xz * 0.5 + p.y * 0.7)) * 0.6); // moss on the risers
+  if (gcT < 110.0) rock = mix(rock, vec3(0.42, 0.6, 0.32), smoothstep(0.35, 0.75, noise(p.xz * 0.5 + p.y * 0.7)) * 0.6); // moss on the risers
   vec3 col = mix(rock, grass, flat_);
   float dif = max(dot(n, L), 0.0);
   col *= 0.45 + 0.75 * dif;
@@ -52,7 +53,7 @@ vec3 gcGround(vec3 p, vec3 n) {
   float side = hash(vec2(floor(p.z / GC_FALL), 4.2)) < 0.5 ? -1.0 : 1.0;
   float off = (p.x - gcRiver(p.z)) * side;
   float across = abs(p.z - zc - 2.5 * sin(off * 0.15)) - 1.1 - 0.3 * sin(p.y * 0.8);
-  if (across < 0.4 && off > GC_W - 0.5 && p.y < 17.0 + 6.0 * hash(vec2(zc, 1.0))) {
+  if (gcT < 220.0 && across < 0.4 && off > GC_W - 0.5 && p.y < 17.0 + 6.0 * hash(vec2(zc, 1.0))) {
     float m = smoothstep(0.4, -0.3, across);
     float streak = noise(vec2(p.z * 3.0, p.y * 0.6 + mod(uTime, 2000.0) * 2.4));
     vec3 fall = mix(vec3(0.75, 0.93, 0.95), vec3(1.0), smoothstep(0.35, 0.75, streak));
@@ -94,7 +95,7 @@ void main() {
   float hit = 0.0;
   if (ro.y > GC_RIM + 3.0 && rd.y >= 0.0) t = tmax;
   float tp = t, dp = 1e9;
-  for (int i = 0; i < 26; i++) {
+  for (int i = 0; i < 22; i++) {
     if (t >= tmax) break;
     vec3 p = ro + rd * t;
     float lat;
@@ -107,7 +108,7 @@ void main() {
     tp = t; dp = d;
     // above the envelope of all terraces (height < 0.73 per unit from the river + 6) the air is empty: skip it
     float env = p.y - 6.0 - 0.73 * max(lat - GC_W, 0.0);
-    t += max(max(d * 0.95, env / (0.73 + abs(rd.y))), 0.05 + t * 0.015);
+    t += max(max(d * 1.0, env / (0.73 + abs(rd.y))), 0.05 + t * 0.015);
   }
   if (hit < 0.5 && t < tmax) hit = 1.0; // out of steps on a grazing ray: shade where it stopped (the haze covers it)
   vec3 col;
@@ -118,6 +119,7 @@ void main() {
     float e = 0.08 + t * 0.003;
     float h0 = gcH(p.xz);
     vec3 n = normalize(vec3(h0 - gcH(p.xz + vec2(e, 0.0)), e, h0 - gcH(p.xz + vec2(0.0, e))));
+    gcT = t;
     col = gcGround(p, n);
   } else if (tw < 170.0 && t >= tw - 0.01) {
     tt = tw;
@@ -133,9 +135,10 @@ void main() {
     // fake reflection: low reflected rays see the green walls, higher ones the sky
     vec3 refl = mix(vec3(0.32, 0.55, 0.3), gcSky(r), smoothstep(0.08, 0.45, r.y));
     vec3 clear = mix(vec3(0.45, 0.85, 0.75), vec3(0.05, 0.42, 0.5), depth / 1.5);
-    float foam = smoothstep(0.62, 0.8, noise(fp * 1.7)) * smoothstep(GC_W - 1.6, GC_W, abs(p.x - gcRiver(p.z))) * 0.5;
+    float foam = tw > 120.0 ? 0.0 : smoothstep(0.62, 0.8, noise(fp * 1.7)) * smoothstep(GC_W - 1.6, GC_W, abs(p.x - gcRiver(p.z))) * 0.5;
     col = mix(clear, refl, fres) + vec3(1.0, 0.96, 0.85) * pow(max(dot(r, sunDir()), 0.0), 200.0) * 1.5;
     col = mix(col, vec3(0.95, 1.0, 1.0), foam);
+    col += vec3(0.6, 0.9, 1.0) * pow(1.0 - max(dot(-rd, wn), 0.0), 3.0) * 0.06; // aqua glass sheen
   } else {
     tt = 1e9;
     col = gcSky(rd);

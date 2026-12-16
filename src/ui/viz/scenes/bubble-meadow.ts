@@ -18,16 +18,21 @@ vec3 bmGround(vec3 p, float d) {
          + vec2(2.2 * 0.031 * cos(x.x * 0.031 - 1.0), 0.0)
          + 2.6 * (0.025 * bmNoiseD(x * 0.05) + 0.25 * 0.1015 * bmNoiseD(x * 0.1015 + vec2(1.7, 9.2)));
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-  float wind = noise(p.xz * vec2(1.5, 0.6) + vec2(uTime * 1.2 + uHigh * 0.4, 0.0)) * 0.25; // grass waves in the wind
-  vec3 grass = mix(vec3(0.25, 0.65, 0.21), vec3(0.61, 0.88, 0.36), smoothstep(0.25, 0.75, fbm3(p.xz * 0.35) + 0.047) * 0.7 + wind);
-  // daisies and buttercups up close
-  vec2 cell = floor(p.xz * 2.5);
-  float k = hash(cell);
-  vec2 f = fract(p.xz * 2.5) - 0.5 - (vec2(hash(cell + 7.1), hash(cell + 3.3)) - 0.5) * 0.5;
-  float flower = step(0.9, k) * smoothstep(0.13, 0.08, length(f)) * smoothstep(20.0, 6.0, d);
-  grass = mix(grass, k > 0.96 ? vec3(1.0, 0.85, 0.15) : vec3(1.0), flower);
+  // detail only near the camera: wind, the third octave and the flowers are lost in the haze beyond
+  float wind = d < 60.0 ? noise(p.xz * vec2(1.5, 0.6) + vec2(uTime * 1.2 + uHigh * 0.4, 0.0)) * 0.25 : 0.0; // grass waves in the wind
+  float gn = d < 45.0 ? fbm3(p.xz * 0.35) + 0.047 : 0.5 * noise(p.xz * 0.35) + 0.25 * noise(p.xz * 0.7106 + vec2(1.7, 9.2)) + 0.19;
+  vec3 grass = mix(vec3(0.25, 0.65, 0.21), vec3(0.61, 0.88, 0.36), smoothstep(0.25, 0.75, gn) * 0.7 + wind);
   float dif = max(dot(n, sunDir()), 0.0);
-  vec3 col = grass * (0.4 + 0.85 * dif) + vec3(0.04, 0.08, 0.12);
+  float dew = 0.0;
+  if (d < 20.0) { // daisies and buttercups up close, dew sparkle on the blades
+    vec2 cell = floor(p.xz * 2.5);
+    float k = hash(cell);
+    vec2 f = fract(p.xz * 2.5) - 0.5 - (vec2(hash(cell + 7.1), hash(cell + 3.3)) - 0.5) * 0.5;
+    float flower = step(0.9, k) * smoothstep(0.13, 0.08, length(f)) * smoothstep(20.0, 6.0, d);
+    grass = mix(grass, k > 0.96 ? vec3(1.0, 0.85, 0.15) : vec3(1.0), flower);
+    dew = step(0.93, fract(k * 91.7)) * smoothstep(20.0, 4.0, d) * smoothstep(0.2, 0.0, length(f + 0.15)) * dif;
+  }
+  vec3 col = grass * (0.4 + 0.85 * dif) + vec3(0.04, 0.08, 0.12) + vec3(0.9, 1.0, 0.9) * dew * 0.6;
   return mix(col, vec3(0.75, 0.9, 1.0), 1.0 - exp(-d * 0.007));
 }
 /* bubble i: centre and radius (w); fade: 0 while it appears and pops, else 1 */
@@ -69,11 +74,11 @@ void main() {
   // meadow heightfield (never above y 4.5)
   float d = 0.3, tG = 1e9;
   if (rd.y < 0.15) {
-    for (int i = 0; i < 24; i++) {
+    for (int i = 0; i < 20; i++) {
       vec3 p = ro + rd * d;
       float h = p.y - bmHill(p.xz);
       if (h < 0.004 * d) { tG = d; break; }
-      d += max(0.05, h * 0.8) + d * 0.06;
+      d += max(0.05, h * 0.9) + d * 0.07;
       if (d > 150.0 || (rd.y > 0.0 && p.y > 4.5)) break;
     }
     if (tG > 1e8 && rd.y < 0.0) tG = 300.0; // past 150 or out of steps: distant meadow lost in the haze
@@ -121,6 +126,7 @@ void main() {
     float disc = smoothstep(br, br - 0.015, dd) * (0.6 + 0.4 * smoothstep(br * 0.5, br, dd));
     col += mix(vec3(0.6, 1.0, 0.8), vec3(0.6, 0.9, 1.0), kh.w) * disc * (0.06 + 0.05 * uHigh);
   }
+  col += vec3(1.0, 0.92, 0.75) * pow(max(dot(rd, sunDir()), 0.0), 6.0) * 0.07; // sun bloom
   col *= 1.0 + bmSw * 0.025;
   vec3 over = max(col - 0.75, 0.0); // soft shoulder: facing the sun stays blue-white, not a flat white slab
   col = min(col, 0.75) + 0.25 * (1.0 - exp(-over * 4.0));

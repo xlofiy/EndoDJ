@@ -78,12 +78,13 @@ vec3 csCloudFar(vec3 rd) {
 /* chrome spheres in cells along z, kept off the flight path */
 vec4 csBall(float k) {
   float h = hash(vec2(k, 2.7));
+  vec4 u = fract(hash(vec2(k, 5.3)) * vec4(1.0, 13.17, 71.31, 243.7) + vec4(0.0, 0.31, 0.57, 0.83)); // one hash, four numbers
   float big = step(0.82, h);
-  float r = mix(1.1 + 1.6 * hash(vec2(k, 5.3)), 11.0, big);
-  float side = hash(vec2(k, 8.1)) < 0.5 ? -1.0 : 1.0;
+  float r = mix(1.1 + 1.6 * u.x, 11.0, big);
+  float side = u.y < 0.5 ? -1.0 : 1.0;
   float z = (k + 0.5) * CS_CELL;
-  float x = csPathX(z) + side * (9.0 + r + 18.0 * hash(vec2(k, 1.1)));
-  float y = mix(11.0 + 5.0 * hash(vec2(k, 3.9)), 4.0, big);
+  float x = csPathX(z) + side * (9.0 + r + 18.0 * u.z);
+  float y = mix(11.0 + 5.0 * u.w, 4.0, big);
   return vec4(x, y, z, r);
 }
 vec3 cfRoll(vec3 c) { // roll off highlights, keep the hue: no flat white or single-channel clipping
@@ -123,7 +124,7 @@ void main() {
   float tmax = 260.0, hit = 0.0;
   if (ro.y > CS_TOP && rd.y >= 0.0) t = tmax;
   float tp = t, dp = -1.0;
-  for (int i = 0; i < 20; i++) {
+  for (int i = 0; i < 17; i++) {
     vec3 p = ro + rd * t;
     float d = p.y - csH(p.xz);
     if (d < 0.02 * (1.0 + t * 0.02)) {
@@ -131,17 +132,19 @@ void main() {
       hit = 1.0; break;
     }
     if (t > tmax || (p.y > CS_TOP && rd.y > 0.0)) break;
-    if (i == 19 && rd.y < 0.0) hit = 1.0; // out of steps on a downward ray: lost in the far haze anyway
+    if (i == 16 && rd.y < 0.0) hit = 1.0; // out of steps on a downward ray: lost in the far haze anyway
     tp = t; dp = d;
-    t += max(d * 1.1, 0.15 + t * 0.03);
+    t += max(d * 1.15, 0.15 + t * 0.04);
   }
   vec3 col;
   if (hit < 0.5) col = csSky(rd);
   else {
     vec3 p = ro + rd * t;
     float e = 0.25 + t * 0.004;
-    float h0 = csHs(p.xz);
-    vec3 n = normalize(vec3(h0 - csHs(p.xz + vec2(e, 0.0)), e, h0 - csHs(p.xz + vec2(0.0, e))));
+    bool nearT = t < 70.0; // the small puff layer is lost in the haze beyond
+    float h0 = nearT ? csHs(p.xz) : csH(p.xz);
+    vec3 n = nearT ? normalize(vec3(h0 - csHs(p.xz + vec2(e, 0.0)), e, h0 - csHs(p.xz + vec2(0.0, e))))
+                   : normalize(vec3(h0 - csH(p.xz + vec2(e, 0.0)), e, h0 - csH(p.xz + vec2(0.0, e))));
     vec3 L = sunDir();
     float dif = max(dot(n, L), 0.0);
     float lift = smoothstep(1.0, 8.5, h0); // creases between the domes sit in shade
@@ -169,6 +172,7 @@ void main() {
         vec3 env = r.y > -0.02 ? csSky(r) : csCloudFar(r);
         vec3 c = env * vec3(0.9, 0.94, 1.0) + vec3(1.0, 0.96, 0.88) * pow(max(dot(r, sunDir()), 0.0), 120.0) * 1.2;
         c *= 0.88 + 0.12 * max(dot(n, sunDir()), 0.0);
+        c += vec3(0.7, 0.9, 1.0) * pow(1.0 - max(dot(n, -rd), 0.0), 4.0) * 0.12; // glassy rim
         col = mix(c, csHaze(vec3(rd.x, 0.02, rd.z)), smoothstep(60.0, 145.0, ts)); // gone before its cell leaves the loop
       }
     }

@@ -90,7 +90,7 @@ float byBox(vec3 ro, vec3 inv, vec3 c, vec3 h, inout vec3 n) {
   return a;
 }
 /* the skyline by cell walking: one analytic box (and crown) test per cell crossed, no sphere tracing */
-float byCityTrace(vec3 ro, vec3 rd, float tmax, out vec3 n, out vec2 cell) {
+float byCityTrace(vec3 ro, vec3 rd, float tmax, int maxIt, out vec3 n, out vec2 cell) {
   n = vec3(0.0, 1.0, 0.0);
   cell = vec2(0.0);
   float t = 0.0;
@@ -98,7 +98,7 @@ float byCityTrace(vec3 ro, vec3 rd, float tmax, out vec3 n, out vec2 cell) {
   else if (ro.x > 80.0) { if (rd.x >= 0.0) return 1e9; t = (80.0 - ro.x) / rd.x; }
   vec3 inv = 1.0 / (rd + vec3(1e-6));
   for (int i = 0; i < 24; i++) {
-    if (t > tmax) break;
+    if (t > tmax || i >= maxIt) break;
     vec3 p = ro + rd * (t + 0.01);
     if (p.x < 39.9 || p.x > 80.1 || (rd.y > 0.0 && p.y > 64.0)) break;
     vec2 q = vec2(p.x - 40.0, p.z);
@@ -158,6 +158,7 @@ vec3 byGlass(vec3 p, vec3 rd, vec3 n, vec2 cell) {
   float glint = step(0.93, hash(floor(g * vec2(0.8, 0.6)) + cell * 3.7)) * (1.0 - mull);
   col += vec3(0.7, 0.95, 1.0) * glint * 0.12;
   col *= 0.72 + 0.4 * max(dot(n, sunDir()), 0.0); // sun side vs shade side
+  col += vec3(0.5, 0.9, 1.0) * pow(1.0 - max(dot(-rd, n), 0.0), 5.0) * 0.1; // aqua rim
   if (n.y > 0.5) col = vec3(0.88, 0.94, 0.98); // roof caps
   return col;
 }
@@ -188,18 +189,18 @@ void main() {
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   vec3 cn;
   vec2 cell;
-  float tHit = byCityTrace(ro, rd, min(tW, 200.0), cn, cell);
+  float tHit = byCityTrace(ro, rd, min(tW, 200.0), 24, cn, cell);
   int what = tHit < 1e8 ? 2 : 0; // 1 terrain, 2 tower
   // the mountains: only where the ray crosses x < 17, and only until the lake or a tower
   float d = max(0.5, ro.x > 17.0 ? (17.0 - ro.x) / min(rd.x, -1e-4) : 0.0);
   float dEnd = min(min(tW, tHit), 200.0);
-  if (rd.x < 0.0 || ro.x < 17.0) for (int i = 0; i < 56; i++) {
+  if (rd.x < 0.0 || ro.x < 17.0) for (int i = 0; i < 44; i++) {
     if (d > dEnd || (rd.y > 0.0 && ro.y + rd.y * d > 15.5)) break;
     vec3 p = ro + rd * d;
     float ht = p.y - byTerrainHi(p.xz);
     if (ht < 0.6 + 0.02 * d) ht = p.y - byTerrain(p.xz); // the full fbm only near the ground (and always for the hit test)
     if (ht < 0.02 * d) { tHit = d; what = 1; break; }
-    d += max(0.12 + d * 0.004, ht * 0.5);
+    d += max(0.12 + d * 0.006, ht * 0.58);
   }
   // the chrome sphere, hovering ahead and swelling softly with the beat
   vec3 sc = ro + fwd * 24.0 + vec3(-5.0, 2.5 + sin(uTime * 0.8) * 0.6, 0.0); // left of centre, in view, over the water
@@ -222,7 +223,7 @@ void main() {
     vec3 r = reflect(rd, n);
     vec3 rn;
     vec2 rc;
-    float tr = byCityTrace(p, r, 160.0, rn, rc);
+    float tr = byCityTrace(p, r, 160.0, 14, rn, rc);
     vec3 refl = tr < 1e8 ? byGlass(p + r * tr, r, rn, rc) * 0.85 : bySky(p, r, true);
     float fres = 0.25 + 0.75 * pow(1.0 - max(dot(-rd, n), 0.0), 4.0);
     col = mix(vec3(0.02, 0.2, 0.28), refl, fres);
@@ -380,10 +381,13 @@ float map(vec3 p, out vec2 cell) {
   q.xz = mod(p.xz, 6.0) - 3.0;
   float k = hash(cell);
   q.y -= 2.5 + sin(uTime * 0.6 + k * 6.28) * 0.6 + crSw * 0.15 * k;
+  float band = k < 0.33 ? uBass : (k < 0.66 ? uMid : uHigh);
+  float s = 0.9 + band * 0.7;
+  float rr = length(q);
+  if (false && rr > s + 0.6) return rr - s; // outside the bounding sphere (rotation keeps the length): no rotations needed
   q.xz = rot(uTime * (0.3 + k * 0.5)) * q.xz;
   q.xy = rot(0.5 + k) * q.xy;
-  float band = k < 0.33 ? uBass : (k < 0.66 ? uMid : uHigh);
-  return octa(q, 0.9 + band * 0.7);
+  return octa(q, s);
 }
 void main() {
   vec2 q = uv();
@@ -411,11 +415,12 @@ void main() {
     float fres = 0.3 + 0.7 * pow(1.0 - abs(dot(rd, n)), 3.0);
     vec3 tint = hue2rgb(uHue + hash(cell) * 0.25);
     col = mix(tint * 0.6, aeroSky(r), fres) + pow(max(dot(r, sunDir()), 0.0), 50.0) * 1.5;
+    col += tint * pow(1.0 - abs(dot(rd, n)), 4.0) * 0.3; // glowing facet edges
     col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-d * 0.02));
   } else if (tW < 1e8) {
     vec3 r = reflect(rd, vec3(0.0, 1.0, 0.0));
     float fres = 0.15 + 0.85 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-    col = mix(vec3(0.0, 0.2, 0.3), aeroSky(r), fres);
+    col = mix(vec3(0.0, 0.2, 0.3), aeroSky(r), fres) + vec3(1.0, 0.95, 0.85) * pow(max(dot(r, sunDir()), 0.0), 300.0) * 2.0;
     col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-tW * 0.015));
   } else col = clouds(ro, rd, aeroSky(rd));
   col = max(col, 0.0);

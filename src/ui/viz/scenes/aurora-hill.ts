@@ -100,10 +100,10 @@ void main() {
     vec3 n = normalize(vec3((noise(w) - 0.5) * 0.04, 1.0, (noise(w + 5.0) - 0.5) * 0.04));
     vec3 r = reflect(rd, n);
     float fres = 0.25 + 0.75 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-    col = mix(vec3(0.0, 0.04, 0.08), ahSky(p, r, 10), fres);
+    col = mix(vec3(0.0, 0.04, 0.08), ahSky(p, r, 8), fres);
     col = mix(col, vec3(0.05, 0.18, 0.3), 1.0 - exp(-tW * 0.008));
   } else {
-    col = ahSky(ro, rd, 20);
+    col = ahSky(ro, rd, 16);
   }
   col *= 1.0 + 0.02 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide
   col = 1.0 - exp(-col * 1.4);
