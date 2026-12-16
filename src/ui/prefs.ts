@@ -22,7 +22,7 @@ export function loadPrefs(): Prefs {
   } catch {
     /* storage unavailable or corrupt */
   }
-  return { ...DEFAULTS };
+  return { ...DEFAULTS, compact: window.innerHeight < 820 }; // first run on a laptop screen: fit the song list
 }
 
 export function savePrefs(p: Prefs): void {

@@ -17,10 +17,10 @@
   /* light (day) */
   --sky: linear-gradient(180deg, #0565cf 0%, #1f8fe8 30%, #5cb6f5 58%, #bfe6ff 78%, #e9f8ff 100%);
   --text: #0c2a47;
-  --muted: #4d6d8c;
+  --muted: #3f6182;
   --line: rgb(16 76 140 / 0.16);
   --glass: linear-gradient(180deg, rgb(255 255 255 / 0.72), rgb(232 245 255 / 0.56));
-  --dialog: linear-gradient(180deg, rgb(255 255 255 / 0.97), rgb(238 247 255 / 0.95));
+  --dialog: linear-gradient(180deg, #ffffff, #eaf5ff); /* opaque: nothing from the decks shows through */
   --glass-border: rgb(255 255 255 / 0.95);
   --glass-shadow: 0 10px 30px rgb(8 56 110 / 0.18), 0 1px 2px rgb(8 56 110 / 0.12);
   --screen: #061a31;
@@ -40,7 +40,7 @@
   --warm: linear-gradient(180deg, #ffe9a8 0%, #ffc44d 48%, #f5a31a 52%, #ffc85a 100%);
   --warm-border: #c98410;
   --danger: #e5394f;
-  --focus: 0 0 0 3px rgb(13 155 230 / 0.25);
+  --focus: 0 0 0 2px #fff, 0 0 0 4px #0d84cc;
   color-scheme: light;
   font-family: var(--font);
   font-size: 13px;
@@ -52,7 +52,7 @@
   --muted: #92b1d3;
   --line: rgb(150 200 255 / 0.16);
   --glass: linear-gradient(180deg, rgb(28 52 92 / 0.7), rgb(10 24 48 / 0.62));
-  --dialog: linear-gradient(180deg, rgb(26 48 86 / 0.98), rgb(10 24 48 / 0.97));
+  --dialog: linear-gradient(180deg, #1a3056, #0a1830);
   --glass-border: rgb(150 200 255 / 0.22);
   --glass-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
   --btn: linear-gradient(180deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0.07) 48%, rgb(255 255 255 / 0.02) 52%, rgb(255 255 255 / 0.06) 100%), #16345e;
@@ -616,7 +616,8 @@ canvas.zoom {
   grid-template-columns: minmax(0, 1fr) 270px minmax(0, 1fr);
   gap: 8px;
   padding: 8px 10px;
-  flex: none;
+  flex: 0 1 auto; /* on a short screen the decks scroll instead of pushing the song list off-screen */
+  min-height: 0;
   overflow: auto;
 }
 #splitter {
@@ -973,7 +974,7 @@ body.compact #mixer .fader input {
 /* ------------------------------------------------------------------ library */
 #library {
   flex: 1 1 auto;
-  min-height: 120px;
+  min-height: 150px;
   margin: 0 10px 10px;
   display: grid;
   grid-template-columns: 196px minmax(0, 1fr);
@@ -1839,5 +1840,31 @@ body.show-bar #vw-bar {
 @media (prefers-reduced-motion: reduce) {
   #vw-bar {
     transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ polish pass */
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* range thumbs get the same ring as everything else when focused by keyboard */
+input[type='range']:focus-visible {
+  box-shadow: none;
+}
+input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--focus);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

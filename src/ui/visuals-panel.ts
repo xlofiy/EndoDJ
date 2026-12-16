@@ -290,6 +290,9 @@ export class VisualsPanel {
   }
 
   /** one frame: draws the panel when it is open, and feeds the visuals window when one listens */
+  private sendFreq: Uint8Array<ArrayBuffer> | null = null;
+  private sendWave: Float32Array<ArrayBuffer> | null = null;
+
   draw(): void {
     if (!this.open && !this.external) return;
     const now = performance.now();
@@ -325,8 +328,8 @@ export class VisualsPanel {
     }
     if (this.external && this.channel) {
       const m = this.app.engine.masterMeter;
-      const freq = new Uint8Array(m.frequencyBinCount); // shortcut: one copy per frame for the other window (structured clone copies anyway)
-      const wave = new Float32Array(m.fftSize);
+      const freq = (this.sendFreq ??= new Uint8Array(m.frequencyBinCount)); // reused: postMessage clones it
+      const wave = (this.sendWave ??= new Float32Array(m.fftSize));
       m.getByteFrequencyData(freq);
       m.getFloatTimeDomainData(wave);
       this.channel.postMessage({ type: 'frame', freq, wave, beat: beat ? { phase: beat.phase, beat: beat.beat } : null, dt } satisfies VizMessage);

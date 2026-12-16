@@ -229,7 +229,7 @@ export class UI {
       <div class="pitch">
         <select class="range" title="Pitch range">${TEMPO_RANGES.map((r) => `<option value="${r}">±${Math.round(r * 100)}%</option>`).join('')}</select>
         <span class="val mono">0.00%</span>
-        <input class="pitch-fader vfader" type="range" min="-1" max="1" step="0.0005" value="0" title="Tempo (down = faster, like Pioneer)" />
+        <input class="pitch-fader vfader" aria-label="Tempo" type="range" min="-1" max="1" step="0.0005" value="0" title="Tempo (down = faster, like Pioneer)" />
         <button class="pitch-reset" title="Reset tempo">0</button>
         <button class="nudge-down" title="Nudge slower (hold)">◀◀</button>
         <button class="nudge-up" title="Nudge faster (hold)">▶▶</button>
@@ -463,7 +463,7 @@ export class UI {
     }
     if (ui.range.value !== String(deck.tempoRange)) ui.range.value = String(deck.tempoRange);
     this.renderKey(ui, deck);
-    if (!this.prefs.compact) this.renderPads(ui, deck);
+    this.renderPads(ui, deck); // compact keeps the pad row too
   }
 
   private renderKey(ui: DeckUI, deck: Deck): void {
@@ -536,15 +536,15 @@ export class UI {
       <div class="ch">
         ${knob(ch, 'trim', 'TRIM')}${knob(ch, 'high', 'HI')}${knob(ch, 'mid', 'MID')}${knob(ch, 'low', 'LOW')}${knob(ch, 'filter', 'FILTER')}
         <button class="pfl" data-ch="${ch}" title="Send this channel to your headphones">CUE</button>
-        <div class="fader"><input class="vfader" type="range" min="0" max="1" step="0.001" data-ch="${ch}" data-param="volume" /></div>
+        <div class="fader"><input class="vfader" aria-label="Channel ${ch === 0 ? 'A' : 'B'} volume" type="range" min="0" max="1" step="0.001" data-ch="${ch}" data-param="volume" /></div>
       </div>`;
     m.innerHTML = `
       <h3 class="section-title">Mixer</h3>
       <div class="channels">${channel(0)}<div class="meters"><canvas id="meter-0"></canvas><canvas id="meter-1"></canvas></div>${channel(1)}</div>
-      <div class="xfader"><b style="color:var(--deck-a)">A</b><input id="xfader" type="range" min="0" max="1" step="0.001" /><b style="color:var(--deck-b)">B</b>
+      <div class="xfader"><b style="color:var(--deck-a)">A</b><input id="xfader" aria-label="Crossfader" type="range" min="0" max="1" step="0.001" /><b style="color:var(--deck-b)">B</b>
         <select id="xf-curve" title="Crossfader curve"><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="sharp">Cut</option></select></div>
-      <div class="xfader"><span class="label">Cue</span><input id="hp-mix" type="range" min="0" max="1" step="0.001" title="Headphones: cue / master blend" /><span class="label">Mst</span>
-        <input id="hp-level" type="range" min="0" max="1" step="0.001" title="Headphone level" style="max-width:56px" /></div>
+      <div class="xfader"><span class="label">Cue</span><input id="hp-mix" aria-label="Headphones cue and master blend" type="range" min="0" max="1" step="0.001" title="Headphones: cue / master blend" /><span class="label">Mst</span>
+        <input id="hp-level" aria-label="Headphone level" type="range" min="0" max="1" step="0.001" title="Headphone level" style="max-width:56px" /></div>
       <div class="fx">
         <h3 class="section-title wide" style="justify-self:start">Beat FX</h3>
         <select id="fx-type">${EFFECT_TYPES.map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}</select>
@@ -994,7 +994,7 @@ export class UI {
       </select></div>
       <p class="muted">Device reports ${eng.maxOutputChannels} output channels. Sample rate ${eng.ctx.sampleRate} Hz, base latency ${Math.round(eng.ctx.baseLatency * 1000)} ms.</p>
       <h3>Mixing</h3>
-      <div class="field"><span>Sampler volume</span><input id="smp-vol" type="range" min="0" max="1" step="0.01" value="${this.app.sampler.volume}" /></div>
+      <div class="field"><span>Sampler volume</span><input id="smp-vol" aria-label="Sampler volume" type="range" min="0" max="1" step="0.01" value="${this.app.sampler.volume}" /></div>
       <div class="field"><span>Auto-gain</span><label class="inline"><input type="checkbox" id="auto-gain" ${this.app.autoGain ? 'checked' : ''}/> level every track to the same loudness (sets TRIM on load)</label></div>`;
     const mode = $<HTMLSelectElement>('#out-mode', body);
     mode.value = eng.outputMode;

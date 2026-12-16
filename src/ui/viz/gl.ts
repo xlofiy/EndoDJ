@@ -4,12 +4,17 @@ import { COMMON, VERTEX } from './shaders';
 
 interface Program {
   prog: WebGLProgram;
+  used: number;
   u: Record<'uRes' | 'uTime' | 'uBass' | 'uMid' | 'uHigh' | 'uLevel' | 'uPulse' | 'uBeat' | 'uHue', WebGLUniformLocation | null>;
 }
 
 export class GLRenderer {
   readonly gl: WebGLRenderingContext | null;
   private programs = new Map<string, Program | null>();
+  private vert: WebGLShader | null = null;
+  private tick = 0;
+  /** compiled programs kept per canvas; crossfades need 2, the rest is a warm cache for quick switching */
+  private static readonly MAX_PROGRAMS = 8;
 
   /** @param preserve keep the image after drawing (needed to read frames back for video capture) */
   constructor(canvas: HTMLCanvasElement, preserve = false) {
@@ -23,7 +28,11 @@ export class GLRenderer {
 
   /** compile on first use; null (and logged) if the shader does not compile on this GPU */
   private program(scene: Scene): Program | null {
-    if (this.programs.has(scene.id)) return this.programs.get(scene.id)!;
+    if (this.programs.has(scene.id)) {
+      const hit = this.programs.get(scene.id)!;
+      if (hit) hit.used = ++this.tick;
+      return hit;
+    }
     const gl = this.gl!;
     const compile = (type: number, src: string) => {
       const sh = gl.createShader(type)!;
@@ -33,20 +42,40 @@ export class GLRenderer {
       return sh;
     };
     let p: Program | null = null;
+    let prog: WebGLProgram | null = null;
+    let frag: WebGLShader | null = null;
     try {
-      const prog = gl.createProgram()!;
-      gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERTEX));
-      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, COMMON + scene.glsl));
-      gl.bindAttribLocation(prog, 0, 'aPos');
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link error');
+      this.vert ??= compile(gl.VERTEX_SHADER, VERTEX); // shared by every scene, compiled once
+      frag = compile(gl.FRAGMENT_SHADER, COMMON + scene.glsl);
+      const pr = (prog = gl.createProgram()!);
+      gl.attachShader(pr, this.vert);
+      gl.attachShader(pr, frag);
+      gl.bindAttribLocation(pr, 0, 'aPos');
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr) ?? 'link error');
       const names = ['uRes', 'uTime', 'uBass', 'uMid', 'uHigh', 'uLevel', 'uPulse', 'uBeat', 'uHue'] as const;
-      p = { prog, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, n)])) as Program['u'] };
+      p = { prog: pr, used: ++this.tick, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(pr, n)])) as Program['u'] };
     } catch (e) {
+      if (prog) gl.deleteProgram(prog);
       console.error(`Visual "${scene.name}" is not supported on this graphics card:`, e);
     }
+    if (frag) gl.deleteShader(frag); // a linked program keeps its own copy
+    this.evict();
     this.programs.set(scene.id, p);
     return p;
+  }
+
+  /** free the least recently drawn programs beyond the cap (failed scenes stay as null so they are not retried) */
+  private evict(): void {
+    const gl = this.gl!;
+    while (this.programs.size >= GLRenderer.MAX_PROGRAMS) {
+      let oldKey: string | null = null;
+      let oldUsed = Infinity;
+      for (const [k, v] of this.programs) if (v && v.used < oldUsed) { oldUsed = v.used; oldKey = k; }
+      if (oldKey === null) return;
+      gl.deleteProgram(this.programs.get(oldKey)!.prog);
+      this.programs.delete(oldKey);
+    }
   }
 
   /** compile a scene ahead of time, so the stall is not in the middle of a crossfade */
