@@ -10,7 +10,7 @@ export const NI_KONTROL_X1 = {
   source:
     'Native Instruments "Traktor Kontrol X1 Manual English", 9.4 "TRAKTOR KONTROL X1 Default MIDI Mapping Table", https://docs.native-instruments.com/pdf-guides/traktor/traktor_kontrol_x1_manual_english.pdf',
   skipped:
-    'FX section (knobs CC 0-7, buttons CC 8-15 / 20-23), the four encoders CC 16 / 17 / 26 / 27 (encoding not stated), CUP|ABS, HOTCUE (MIDI mode switch), SHIFT variants other than SHIFT+CUE, LEDs',
+    'FX section (knobs CC 0-7, buttons CC 8-15 / 20-23), the four encoders CC 16 / 17 / 26 / 27 (encoding not stated), CUP|ABS, HOTCUE (MIDI mode switch), SHIFT variants other than SHIFT+CUE, LEDs. The table does not give button values; press > 0 / release 0 is assumed. ◀BEAT / BEAT▶ as beat jump is EndoDJ\'s choice',
 };
 
 export function niKontrolX1Bindings(): MidiBinding[] {

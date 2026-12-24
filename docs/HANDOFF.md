@@ -398,16 +398,18 @@ These are the contract between MIDI, keyboard and UI (`App.handleControl`).
   - `ni.ts`: **TRAKTOR KONTROL X1** (first model, MIDI mode = SHIFT+HOTCUE) from 9.4 "Default MIDI Mapping Table"
     of docs.native-instruments.com/pdf-guides/traktor/traktor_kontrol_x1_manual_english.pdf (the table is a
     picture of the Controller Editor; CC numbers only, channel 1 assumed): transport, loop in/out, beat jump.
-    The X1 MK2 manual has no MIDI table; F1 / S-series manuals were not checked.
+    The X1 MK2 and F1 manuals have no MIDI table (the F1 uses an NHL-based map); S-series manuals not checked.
   - Not added: Inpulse 300 (no exact MIDI PDF URL found; support.hercules.com answers a Cloudflare challenge
     to scripted clients). Roland DJ-707M "MIDI Implementation Chart" (roland.com download is a form that
-    requires accepting Roland's EULA — a person has to fetch it). Denon DJ MC6000MK2 (MC6000Mk2/
-    MC6000MK2_MIDI_Command_List.zip: "n = MIDI CH 0 to 3" without saying which deck is which; pitch fader is
-    Pitch Bend, unsupported), MC2000 / MC3000 owner's manuals (legacy/mc2000, legacy/mc3000: "MIDI command
-    list" with "0x9n", deck channels only in a figure / range table — next candidates), LC6000 PRIME
-    (single-deck add-on, LC6000-PRIME-MIDI-Specification-v1.0.pdf; its SHIFT is a plain note, so it would need
-    `shift: true` bindings), DN-HC1000S / DN-SC2000 manuals. Numark, Behringer CMD, Rane, Akai DJ boards: no
-    manufacturer MIDI table found (the Mixtrack Platinum FX user guide on cdn.inmusicbrands.com has none).
+    requires accepting Roland's EULA — a person has to fetch it). Denon DJ, found but not yet mapped: MC6000MK2 (MC6000Mk2/MC6000MK2_MIDI_Command_List.zip, an xlsx:
+    "n = MIDI CH 0 to 3" with no deck-to-channel table in the rows read — its meter rows put mixer CH2 on 0xB2,
+    so n is not simply the deck; pitch fader is Pitch Bend, unsupported), MC2000 / MC3000 owner's manuals
+    (legacy/mc2000, legacy/mc3000: "MIDI command list" with "0x9n"; the MC2000 "Range of MIDI CH1/CH2" table
+    and the MC3000 "MIDI channel assignment" figure were not read yet — next candidates), LC6000 PRIME
+    (single-deck add-on, LC6000-PRIME-MIDI-Specification-v1.0.pdf, all on channel 1, jog CC 55 two's complement;
+    open question: which EndoDJ deck a single-deck unit should drive), DN-HC1000S / DN-SC2000 manuals. Numark, Akai: numark.com / akaipro.com are not
+    allowlisted, so only a cdn.inmusicbrands.com-restricted search was run (it found no DJ-controller MIDI table).
+    Behringer CMD, Rane: no manufacturer MIDI table found.
 - One controller at a time (native bridge and Web MIDI both open a single input).
 
 ## Design rules
