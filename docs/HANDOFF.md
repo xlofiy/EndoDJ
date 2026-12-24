@@ -239,9 +239,9 @@ FX → history → automix crossfade), with no console errors:
   headphone levels are analog. No trim, loop buttons, browse/LOAD or Beat FX section.
 - Audio: built-in interface, 44.1/48 kHz, separate MASTER and PHONES outputs (rekordbox shows
   "DDJ-FLX2 : MASTER" / "DDJ-FLX2 : PHONES").
-- The "List of MIDI Messages" is a separate document on support.alphatheta.com, which blocks automated
-  access — MIDI numbers in `src/midi/ddj-flx2.ts` are still the Pioneer-family pattern. **Run Controller →
-  Test controller with the hardware and paste the report into a session** to finalise them.
+- The official "DDJ-FLX2 List of MIDI messages" (downloads.support.alphatheta.com, see Presets below)
+  confirms every number in `src/midi/ddj-flx2.ts`; it also lists MASTER CUE = 96 63 (not bound yet). Still
+  **run Controller → Test controller with the hardware and paste the report into a session** to confirm.
 
 ## ⚠️ Hardware verification checklist (needs the real DDJ-FLX2)
 Nothing below has been tested on the physical controller yet:
@@ -292,6 +292,7 @@ Nothing below has been tested on the physical controller yet:
 | `src/midi/midi.ts` | MIDI device handling (native bridge in the desktop app, else Web MIDI), per-device mappings |
 | `src/midi/learn.ts` | Generic MIDI Learn detection (14-bit, relative styles), mapping files, soft-takeover, learnable controls (tested) |
 | `src/midi/presets.ts` | Built-in controller presets picked by port name, each with its source document |
+| `src/midi/pioneer.ts` | Pioneer/AlphaTheta preset specs + `pioneerBindings()` builder (**unverified on hardware**) |
 | `src/ui/*` | DOM UI, library/Loop Lab view, canvas waveform + platter renderers, prefs |
 | `src/loops/*` | Loop Lab synthesis, catalogue, worker, runtime |
 | `electron/*` | Desktop app main process, preload, file-access rules, native MIDI bridge |
@@ -329,8 +330,9 @@ These are the contract between MIDI, keyboard and UI (`App.handleControl`).
   `verified: false` (**none tested on hardware**), and the port-name patterns are guesses (each must match
   one board only, see `tests/presets.test.ts`). Lists exist but are not yet mapped: DDJ-REV5, DDJ-REV7 (Serato
   layouts), DDJ-XP2 (pads only). No list found for FLX6-GT, SB2, RB, SR2, 1000SRT, FLX5, WEGO4, RR, RZ, RX,
-  SZ2 or RZX. Other brands' docs sit on hosts the sandbox proxy blocks (support.hercules.com, static.roland.com,
-  www.allen-heath.com). Never copy Mixxx or other GPL mappings.
+  SZ2 or RZX. Other brands: no official MIDI table found yet (Hercules' DJControl Compact
+  page support.hercules.com/?p=138 is blocked by the sandbox proxy; Numark, Inpulse and Roland DJ searches
+  found only Mixxx/Serato material). Never copy Mixxx or other GPL mappings.
 - One controller at a time (native bridge and Web MIDI both open a single input).
 
 ## Design rules
