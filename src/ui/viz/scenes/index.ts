@@ -5,6 +5,7 @@ import { ARCHIPELAGO } from './archipelago';
 import { AURORA_CITY } from './aurora-city';
 import { AURORA_HILL } from './aurora-hill';
 import { BLUE_MARBLE } from './blue-marble';
+import { BUBBLE_LIFT } from './bubble-lift';
 import { BUBBLE_MEADOW } from './bubble-meadow';
 import { AERO_HOME } from './aero-home';
 import { CANDY_CHROME } from './candy-chrome';
@@ -74,4 +75,5 @@ export const SCENES: Scene[] = [
   CHROME_SUN,
   GLASS_AQUARIUM,
   AURORA_CITY,
+  BUBBLE_LIFT,
 ];
