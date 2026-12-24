@@ -210,7 +210,8 @@ export class AudioEngine {
   readonly masterFxIn: GainNode;
   readonly masterFxOut: GainNode;
   readonly masterGain: GainNode;
-  readonly limiter: DynamicsCompressorNode;
+  /** the master chain's last node (limiter output) */
+  readonly limiter: AudioNode;
   readonly masterMeter: AnalyserNode;
   private recordDest: MediaStreamAudioDestinationNode;
   private recorder: MediaRecorder | null = null;
@@ -235,19 +236,15 @@ export class AudioEngine {
     this.masterFxIn = ctx.createGain();
     this.masterFxOut = ctx.createGain();
     this.masterGain = ctx.createGain();
-    this.limiter = ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -1;
-    this.limiter.knee.value = 0;
-    this.limiter.ratio.value = 20;
-    this.limiter.attack.value = 0.002;
-    this.limiter.release.value = 0.1;
+    const lim = createLimiter(ctx);
+    this.limiter = lim.output;
     this.masterMeter = ctx.createAnalyser();
     this.masterMeter.fftSize = 1024;
     this.recordDest = ctx.createMediaStreamDestination();
 
     this.masterBus.connect(this.masterFxIn);
     this.masterFxIn.connect(this.masterFxOut);
-    this.masterFxOut.connect(this.masterGain).connect(this.limiter);
+    this.masterFxOut.connect(this.masterGain).connect(lim.input);
     this.limiter.connect(this.masterMeter);
     this.limiter.connect(this.recordDest);
   }
@@ -461,6 +458,17 @@ export class AudioEngine {
   otherDeck(d: Deck): Deck {
     return this.decks[d.index === 0 ? 1 : 0];
   }
+}
+
+/** Master limiter (also built on an OfflineAudioContext to measure it). */
+export function createLimiter(ctx: BaseAudioContext): { input: AudioNode; output: AudioNode } {
+  const c = ctx.createDynamicsCompressor();
+  c.threshold.value = -1;
+  c.knee.value = 0;
+  c.ratio.value = 20;
+  c.attack.value = 0.002;
+  c.release.value = 0.1;
+  return { input: c, output: c };
 }
 
 /** RMS level 0..1 of an analyser (for VU meters). */
