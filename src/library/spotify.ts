@@ -11,6 +11,18 @@ export const DESKTOP_REDIRECT = 'http://127.0.0.1:43821/callback';
 const ACCOUNTS = 'https://accounts.spotify.com';
 const API = 'https://api.spotify.com/v1';
 
+/**
+ * The page's query without Spotify's login answer (`code`, `state`, `error`), or null when there is none.
+ * The code is single-use but must never stay in the address bar (history, screenshots, shared links).
+ */
+export function withoutAuthParams(search: string): string | null {
+  const q = new URLSearchParams(search);
+  if (!q.has('state') || !(q.has('code') || q.has('error'))) return null;
+  for (const k of ['code', 'state', 'error', 'error_description']) q.delete(k);
+  const rest = q.toString();
+  return rest ? `?${rest}` : '';
+}
+
 const K_CLIENT = 'endodj.spotify.clientId';
 const K_TOKENS = 'endodj.spotify.tokens';
 const K_PENDING = 'endodj.spotify.pending';

@@ -1,6 +1,7 @@
 import './style.css';
 import { App } from './app/app';
 import { UI } from './ui/ui';
+import { finishSpotifyRedirect } from './ui/spotify-view';
 import { startVisualsWindow } from './ui/visuals-window';
 
 // the visuals window on a second monitor: just the visuals, no DJ app
@@ -8,6 +9,7 @@ if (new URLSearchParams(location.search).has('visuals')) startVisualsWindow();
 else startApp();
 
 function startApp(): void {
+  finishSpotifyRedirect(); // now, not after the Start click: the one-time code leaves the address bar at once
   const app = new App();
   const startBtn = document.getElementById('start-btn') as HTMLButtonElement;
   const splash = document.getElementById('splash')!;

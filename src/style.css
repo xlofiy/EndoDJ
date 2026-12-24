@@ -1135,12 +1135,25 @@ body.compact #mixer .fader input {
 .sp-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed; /* fixed row height for virtual scrolling, like #lib-table */
 }
 .sp-table th,
 .sp-table td {
   padding: 3px 8px;
   border-bottom: 1px solid var(--line);
   text-align: left;
+}
+.sp-table td {
+  height: 26px;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-table tr.spacer td {
+  padding: 0;
+  border: 0;
+  height: auto;
 }
 .sp-table th {
   font-size: 10.5px;
