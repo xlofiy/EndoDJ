@@ -20,7 +20,7 @@ export function detectSections(wf: WaveformData, grid: { bpm: number; firstBeat:
   if (!starts.length) return [];
   // bass level per block: mean of peak × low-frequency share
   const bass = starts.map((t0) => {
-    const b0 = Math.floor(t0 * wf.binsPerSec);
+    const b0 = Math.max(0, Math.floor(t0 * wf.binsPerSec)); // an edited grid may start a few ms before 0
     const b1 = Math.min(wf.peaks.length, Math.floor((t0 + blockSec) * wf.binsPerSec));
     let s = 0;
     for (let b = b0; b < b1; b++) s += wf.peaks[b] * wf.lows[b];

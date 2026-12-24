@@ -219,3 +219,63 @@ describe('late start', async () => {
     expect(lateCue(grid, 100, 116.5)).toBe(116); // 33 beats late
   });
 });
+
+describe('hand-edited grids count phrases from the music, not the first bar', async () => {
+  const { anchorBars, downbeatAt, nudgeGrid, beatAt, followerStart, syncRatio } = await import('../src/audio/mixmath');
+  const { lateCue } = await import('../src/app/mixplan');
+  const { detectSections } = await import('../src/audio/sections');
+  const sound = 9.93; // music starts after ~10 s of silence
+  const fresh = { bpm: 128, firstBeat: sound }; // a fresh analysis: anchored at the first sound
+  const bar = 240 / 128;
+
+  it('nudging by 10 ms moves the mix point by 10 ms, not by whole bars', () => {
+    const before = planMixOut(300, fresh, [], 16 * bar);
+    for (const d of [0.01, -0.01]) {
+      const edited = anchorBars(nudgeGrid(fresh, d), sound); // what App.setGrid stores
+      expect(edited.firstBeat).toBeCloseTo(sound + d, 9);
+      expect(planMixOut(300, edited, [], 16 * bar).start - before.start).toBeCloseTo(d, 9);
+      // without anchoring, the wrapped first beat (within the first bar) shifts the phrases by whole bars
+      const wrapped = nudgeGrid(fresh, d);
+      expect(Math.abs(planMixOut(300, wrapped, [], 16 * bar).start - before.start - d)).toBeGreaterThan(bar - 0.02);
+    }
+  });
+
+  it('a downbeat set at the playhead keeps that bar line, phrases still start where the music does', () => {
+    const g = anchorBars(downbeatAt(128, 61.2), sound);
+    expect(((61.2 - g.firstBeat) / bar) % 1).toBeCloseTo(0, 9); // 61.2 s is a bar line
+    expect(Math.abs(g.firstBeat - sound)).toBeLessThanOrEqual(bar / 2);
+    expect(anchorBars(g, sound)).toBe(g); // idempotent: stored again, unchanged
+  });
+
+  it('a nudge across 0 keeps the first phrase at the start (slightly negative first beat, not a bar later)', () => {
+    const g = anchorBars(nudgeGrid({ bpm: 128, firstBeat: 0.004 }, -0.01), 0);
+    expect(g.firstBeat).toBeCloseTo(-0.006, 9);
+    const wf = { binsPerSec: 100, peaks: new Float32Array(30000).fill(0.5), lows: new Float32Array(30000).fill(0.5) };
+    for (const s of detectSections(wf, g, 300)) expect(Number.isFinite(s.start) && Number.isFinite(s.end)).toBe(true);
+  });
+
+  it('never cues more than 50 ms before the track starts', () => {
+    const g = anchorBars({ bpm: 128, firstBeat: 1.0 }, 0); // nearest bar line would be at -0.875 s
+    expect(g.firstBeat).toBeCloseTo(1.0, 9);
+  });
+
+  // a late start at half / double time keeps the incoming phrases on the leader's (plan start = a leader phrase boundary)
+  for (const [inBpm, leadBpm] of [[124, 126], [87, 174], [174, 87]]) {
+    it(`late start ${inBpm} under ${leadBpm}: incoming phrase position follows the leader's, at most one leader step in`, () => {
+      const lead = { bpm: leadBpm, firstBeat: 0.37 };
+      const inc = { bpm: inBpm, firstBeat: 2.11 };
+      const ratio = syncRatio(inBpm, leadBpm);
+      const planStart = lead.firstBeat + 32 * 5 * (60 / leadBpm); // phrase 5
+      for (const lateBeats of [3, 37, 70, 101.5]) {
+        const at = planStart + lateBeats * (60 / leadBpm);
+        const t = followerStart(lead, lateCue(lead, planStart, at, ratio), at, inc, inc.firstBeat, ratio);
+        const inBeats = beatAt(inc, t) - beatAt(inc, inc.firstBeat);
+        const want = lateBeats * ratio;
+        const off = (((inBeats - want) % 32) + 32) % 32; // whole incoming phrases apart
+        expect(Math.min(off, 32 - off)).toBeCloseTo(0, 6);
+        expect(inBeats).toBeLessThan(32 * Math.max(1, ratio) + 1e-6); // within one leader step of its intro
+        expect(inBeats).toBeGreaterThanOrEqual(-1e-6);
+      }
+    });
+  }
+});

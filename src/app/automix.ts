@@ -8,7 +8,7 @@
  */
 import type { Deck } from '../audio/deck';
 import { keyName } from '../audio/key';
-import { anchorGrid, beatAt, followerStart, syncRatio, syncTempo, timeOfBeat } from '../audio/mixmath';
+import { anchorBars, beatAt, followerStart, syncRatio, syncTempo, timeOfBeat } from '../audio/mixmath';
 import { firstSound } from '../audio/waveform';
 import { detectSections } from '../audio/sections';
 import { findLoop } from '../loops/catalog';
@@ -87,7 +87,7 @@ export class Automix {
     const s = this.settings;
     const bpm = from.grid?.bpm ?? 0;
     const len = s.style === 'layer' && bpm > 0 ? (s.blendBars * 240) / bpm : s.fadeSeconds * Math.abs(from.tempoFactor);
-    const key = `${from.track?.id}|${to.track?.id}|${s.style}|${len.toFixed(2)}|${from.grid?.firstBeat}|${s.energy}|${to.grid?.firstBeat}|${s.energy === 'aggressive' && !to.waveform}`;
+    const key = `${from.track?.id}|${to.track?.id}|${s.style}|${len.toFixed(2)}|${from.grid?.bpm}|${to.grid?.bpm}|${from.grid?.firstBeat}|${s.energy}|${to.grid?.firstBeat}|${s.energy === 'aggressive' && !to.waveform}`;
     const aggressive = s.energy === 'aggressive' && from.grid && to.grid;
     // Aggressive mixes mid-track: seeked past the plan by more than a beat, re-plan onto the next phrase
     const late = aggressive && this.plan && !to.playing && from.time > this.plan.start + 60 / bpm;
@@ -183,8 +183,8 @@ export class Automix {
         }
         if (await this.app.loadTrack(deck.index, id)) {
           this.cued[deck.index] = id;
-          // cue on the beat where the music starts (grids analysed before they were anchored there start inside a silent lead-in)
-          if (deck.grid) deck.seek(deck.waveform ? anchorGrid(deck.grid, firstSound(deck.waveform)).firstBeat : deck.grid.firstBeat);
+          // cue on the downbeat where the music starts (a hand-edited grid's first beat may be bars before it; never off its downbeats)
+          if (deck.grid) deck.seek(deck.waveform ? anchorBars(deck.grid, firstSound(deck.waveform)).firstBeat : deck.grid.firstBeat);
           this.layers[deck.index] = layer;
           return true;
         }
@@ -381,7 +381,7 @@ export class Automix {
         const at = now + Math.max(MIN_LEAD, (plan.start - from.audibleTimeAt(now)) / tf);
         // its cue (first beat, or Aggressive's cueIn) meets the plan start; late by d beats, it starts d beats in (× half / double time)
         const ratio = syncRatio(to.grid.bpm, from.effectiveBpm);
-        to.playAt(at, followerStart(from.grid, lateCue(from.grid, plan.start, from.audibleTimeAt(at)), from.audibleTimeAt(at), to.grid, to.time, ratio));
+        to.playAt(at, followerStart(from.grid, lateCue(from.grid, plan.start, from.audibleTimeAt(at), ratio), from.audibleTimeAt(at), to.grid, to.time, ratio));
       } else to.play();
     }
     // started by hand without SYNC: beat-match it (the blend runs ~30 s); the phase once the worklet reports the new tempo and key-shifter delay

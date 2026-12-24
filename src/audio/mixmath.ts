@@ -204,6 +204,19 @@ export function reanchorStored(grid: Grid, soundSec: number, handEdited: boolean
   return step > 0 ? { bpm: grid.bpm, firstBeat: timeOfBeat(grid, step) } : null;
 }
 
+/**
+ * Grid moved by whole bars so its first beat is the bar line nearest the first sound: an edited grid keeps its downbeats
+ * (bar phase) and counts bars and 8-bar phrases from where the music starts, like a fresh analysis. The editor's
+ * `nudgeGrid` / `downbeatAt` keep the first beat within the first bar, so phrases counted from there were off by
+ * whole bars. Never more than 50 ms before the track starts (the cue would be clamped off the downbeat).
+ */
+export function anchorBars(grid: Grid, soundSec: number): Grid {
+  const bar = 240 / grid.bpm;
+  let first = grid.firstBeat + bar * Math.round((soundSec - grid.firstBeat) / bar);
+  if (first < -0.05) first += bar;
+  return first === grid.firstBeat ? grid : { bpm: grid.bpm, firstBeat: first };
+}
+
 // ------------------------------------------------------------------ beat-grid editing
 
 /** Grid with its first downbeat moved by `deltaSec` (kept within the first bar, so bar numbers stay right). */

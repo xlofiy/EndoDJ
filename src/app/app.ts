@@ -18,7 +18,7 @@ import { withNameHint } from '../loops/catalog';
 import { parseKey } from '../audio/key';
 import { extractArtwork, extractTags, type Artwork, type Tags } from '../library/artwork';
 import { autoGainDb } from '../audio/loudness';
-import { downbeatAt, nudgeGrid, reanchorStored, trimDbToKnob } from '../audio/mixmath';
+import { anchorBars, downbeatAt, nudgeGrid, reanchorStored, trimDbToKnob } from '../audio/mixmath';
 import { firstSound } from '../audio/waveform';
 import { Sampler } from './sampler';
 import { LOOP_PREFIX } from './suggest';
@@ -218,6 +218,14 @@ export class App {
       }
       patch.anchored = true;
     }
+    // edited grids saved before setGrid anchored them count phrases from the track's first bar: move them by whole bars
+    if (bpmKnown && now?.gridEdited && res.waveform && deck.grid && deck.grid.firstBeat === now.firstBeat && deck.grid.bpm === now.bpm) {
+      const g = anchorBars(deck.grid, firstSound(res.waveform));
+      if (g !== deck.grid) {
+        deck.setAnalysis(g, null);
+        patch.firstBeat = g.firstBeat;
+      }
+    }
     if (!loudnessKnown) this.applyAutoGain(deckIndex, res.loudness);
     if (!keyKnown) {
       patch.key = res.key ?? '';
@@ -346,6 +354,7 @@ export class App {
 
   private async setGrid(deck: Deck, grid: { bpm: number; firstBeat: number }): Promise<void> {
     if (!deck.track) return;
+    if (deck.waveform) grid = anchorBars(grid, firstSound(deck.waveform)); // phrases from the music's start, not the first bar
     deck.setAnalysis(grid, null);
     this.engine.fx.updateParams();
     if (this.library.tracks.has(deck.track.id)) await this.library.update(deck.track.id, { bpm: grid.bpm, firstBeat: grid.firstBeat, bpmConfidence: 1, gridEdited: true });
