@@ -9,11 +9,13 @@ import { AERO_HOME } from './aero-home';
 import { CANDY_CHROME } from './candy-chrome';
 import { CHROME_CHECKER } from './chrome-checker';
 import { CHROME_RIPPLE } from './chrome-ripple';
+import { CHROME_SUN } from './chrome-sun';
 import { CLOUD_SEA } from './cloud-sea';
 import { DEWDROP } from './dewdrop';
 import { DOLPHIN_BAY } from './dolphin-bay';
 import { ECO_CITY } from './eco-city';
 import { FLOATING_ISLANDS } from './floating-islands';
+import { GLASS_AQUARIUM } from './glass-aquarium';
 import { GLASS_CANYON } from './glass-canyon';
 import { GLASS_ECLIPSE } from './glass-eclipse';
 import { GLITTER_WINGS } from './glitter-wings';
@@ -68,4 +70,6 @@ export const SCENES: Scene[] = [
   BUBBLE_MEADOW,
   GREEN_CORE,
   AERO_HOME,
+  CHROME_SUN,
+  GLASS_AQUARIUM,
 ];
