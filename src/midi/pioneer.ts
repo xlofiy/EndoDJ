@@ -21,7 +21,7 @@ type DeckNote =
   | 'keyLock' | 'keySync' | 'keyReset';
 type DeckKnob = 'tempo' | 'volume' | 'trim' | 'eqHigh' | 'eqMid' | 'eqLow';
 type Jog = 'jogScratch' | 'jogBend' | 'jogSeek';
-type PadMode = 'hotcue' | 'padfx' | 'beatjump' | 'beatloop' | 'sampler';
+type PadMode = 'hotcue' | 'padfx' | 'beatjump' | 'beatloop' | 'sampler' | 'savedloop';
 
 export interface PioneerSpec {
   /** deck 1 / deck 2 channel (everything but the pads) */
@@ -304,4 +304,54 @@ export const DDJ_FLX10 = {
   } satisfies PioneerSpec,
   skipped:
     'BROWSE press (sends a per-deck note, 0x46-0x49, not mapped to LOAD), jog with +4 BEAT JUMP (CC 0x29), SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), BEAT SYNC long press / SHIFT, TEMPO RESET, KEY SYNC long press / SHIFT, ACTIVE PART (stems), MIX POINT, 4 BEAT/EXIT, 4 BEAT JUMP, CUE/LOOP CALL, SLIP, SLIP REVERSE, QUANTIZE, BACK / VIEW, DECK select and decks 3-4, KEYBOARD / PAD FX 2 / KEY SHIFT pad modes, SOUND COLOR FX buttons, Beat FX section, CROSSFADER ASSIGN, input selectors, MASTER CUE, master / booth / headphone / mic / sampler knobs, fader-start notes',
+};
+
+/** DDJ-FLX6 — "DDJ-FLX6 List of MIDI messages" (DDJ-FLX6_MIDI_message_List_E1.pdf) */
+export const DDJ_FLX6 = {
+  source: `AlphaTheta "DDJ-FLX6 List of MIDI messages", ${LIST}/DDJ-FLX6/DDJ-FLX6_MIDI_message_List_E1.pdf`,
+  spec: {
+    deck: [0, 1],
+    global: 6,
+    pad: [7, 9],
+    padShift: [8, 10],
+    notes: { play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x58, shift: 0x3f, pfl: 0x54, loopIn: 0x10, loopOut: 0x11, reloop: 0x4d },
+    jogTouch: [0x36, 0x67],
+    jogs: { jogScratch: [0x22], jogBend: [0x23, 0x21], jogSeek: [0x29] },
+    knobs: { tempo: 0x00, volume: 0x13, trim: 0x04, eqHigh: 0x07, eqMid: 0x0b, eqLow: 0x0f },
+    filter: [0x17, 0x18],
+    crossfader: 0x1f,
+    browsePush: 0x41,
+    load: [0x46, 0x47],
+    pads: { hotcue: 0x00, padfx: 0x10, beatjump: 0x20, sampler: 0x30, beatloop: 0x60 },
+    shiftPads: { hotcueClear: 0x00, samplerStop: 0x30 },
+  } satisfies PioneerSpec,
+  skipped:
+    'BROWSE rotate (the list gives both "increases from 01 (0x41)" and "decreases from 127 (0x7F)", so the encoding is unclear), IN long press (4 beat), JOG CUTTER, CUE/LOOP CALL, CUE/LOOP MEMORY, MERGE FX, BEAT SYNC SHIFT / MASTER, SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), DECK select and decks 3-4, KEYBOARD / KEY SHIFT / SP. SCRATCH pad modes, pad mode buttons, BACK / VIEW, Beat FX section, MASTER CUE, master / booth / headphone / mic knobs, fader-start notes',
+};
+
+/** DDJ-SX3 — "DDJ-SX3 List of MIDI messages" (DDJ-SX3_MIDI_Message_List_E1.pdf) */
+export const DDJ_SX3 = {
+  source: `AlphaTheta "DDJ-SX3 List of MIDI messages", ${LIST}/DDJ-SX3/DDJ-SX3_MIDI_Message_List_E1.pdf`,
+  spec: {
+    deck: [0, 1],
+    global: 6,
+    // one pad channel per deck; SHIFT adds 8 to the pad's note
+    pad: [7, 8],
+    notes: {
+      play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x5d, shift: 0x3f, pfl: 0x54,
+      loopIn: 0x10, loopOut: 0x11, loopHalve: 0x12, loopDouble: 0x13, keyLock: 0x1a,
+    },
+    jogTouch: [0x36, 0x67],
+    jogs: { jogScratch: [0x22], jogBend: [0x23, 0x21], jogSeek: [0x1f] },
+    knobs: { tempo: 0x00, volume: 0x13, trim: 0x04, eqHigh: 0x07, eqMid: 0x0b, eqLow: 0x0f },
+    filter: [0x17, 0x18], // SOUND COLOR FX
+    crossfader: 0x1f,
+    browse: 0x40,
+    browsePush: 0x41,
+    pads: { hotcue: 0x00, sampler: 0x30, savedloop: 0x50 },
+    // SHIFT in hot-cue mode is SAVED FLIP on this unit, so no hot-cue clear
+    shiftPads: { samplerStop: 0x38 },
+  } satisfies PioneerSpec,
+  skipped:
+    'LOAD (the text of the list does not say which of 0x46-0x49 is which deck), NEEDLE SEARCH strip, KEY UP/SYNC and KEY DOWN/RESET, QUANTIZE, CENSOR, SLIP, SLOT / REC / START (sampler), AUTO LOOP, LOOP IN long press, DECK select and decks 3-4, SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), ROLL / SLICER / CUELOOP / SLICER LOOP / PITCH PLAY / velocity sampler pad modes, SAVED FLIP / EDIT GRID (SHIFT pads), FX sections, SOUND COLOR FX buttons, CRF ASSIGN, input selectors, MASTER CUE, master / booth / headphone / mic / sampler knobs, fader-start notes',
 };

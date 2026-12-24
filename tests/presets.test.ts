@@ -24,6 +24,8 @@ describe('controller presets', () => {
       ['DDJ-800', 'ddj-800'],
       ['DDJ-1000', 'ddj-1000'],
       ['DDJ-FLX10', 'ddj-flx10'],
+      ['DDJ-FLX6', 'ddj-flx6'],
+      ['DDJ-SX3', 'ddj-sx3'],
       ['DDJ-4000', null],
       ['DDJ-2000', null],
       ['DDJ-FLX6-GT', null],
@@ -132,5 +134,23 @@ describe('controller presets', () => {
     expect(ev(m, 0xb1, 0x1f, 0x42)).toMatchObject({ control: 'deck2.jogSeek', value: 2 });
     expect(m.handle([0xb0, 0x29, 0x41])).toEqual([]); // jog with +4 BEAT JUMP: unbound
     expect(ev(m, 0x97, 0x62, 0x7f)).toMatchObject({ control: 'deck1.beatloop3' });
+  });
+
+  it('DDJ-FLX6', () => {
+    const m = mapper('ddj-flx6');
+    expect(ev(m, 0x91, 0x58, 0x7f)).toMatchObject({ control: 'deck2.sync' });
+    expect(ev(m, 0xb6, 0x18, 0x40)).toMatchObject({ control: 'deck2.filter' });
+    expect(ev(m, 0x98, 0x00, 0x7f)).toMatchObject({ control: 'deck1.hotcueClear1' });
+    expect(m.handle([0xb6, 0x40, 0x01])).toEqual([]); // BROWSE: encoding unclear in the list, unbound
+  });
+
+  it('DDJ-SX3', () => {
+    const m = mapper('ddj-sx3');
+    expect(ev(m, 0x90, 0x5d, 0x7f)).toMatchObject({ control: 'deck1.sync' });
+    expect(m.handle([0x90, 0x58, 0x7f])).toEqual([]); // 0x58 is not SYNC on this board
+    expect(ev(m, 0x98, 0x31, 0x7f)).toMatchObject({ control: 'deck2.sampler2' });
+    expect(ev(m, 0x97, 0x3a, 0x7f)).toMatchObject({ control: 'deck1.samplerStop3' });
+    expect(ev(m, 0x97, 0x52, 0x7f)).toMatchObject({ control: 'deck1.savedloop3' });
+    expect(m.handle([0x97, 0x08, 0x7f])).toEqual([]); // SHIFT + hot cue = SAVED FLIP: unbound
   });
 });
