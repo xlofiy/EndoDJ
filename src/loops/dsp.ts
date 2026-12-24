@@ -244,11 +244,13 @@ export function hat(c: Canvas, t: number, seed: number, o: { decay?: number; gai
   const rnd = noise(seed);
   const f = new SVF(c.sr);
   f.set(8000, 0.7);
+  const lp = new SVF(c.sr);
+  lp.set(13000, 0.6); // tame the >15 kHz sizzle of raw white noise
   const start = Math.round(t * c.sr);
   const n = Math.round(decay * 6 * c.sr);
   for (let i = 0; i < n; i++) {
     const [, , high] = f.process(rnd());
-    const v = high * Math.exp(-i / (decay * c.sr)) * gain * edge(i, n, c.sr);
+    const v = lp.process(high)[0] * Math.exp(-i / (decay * c.sr)) * gain * edge(i, n, c.sr);
     c.add(start + i, v * (1 - pan * 0.5), v * (1 + pan * 0.5));
   }
 }
@@ -258,13 +260,15 @@ export function cymbal(c: Canvas, t: number, seed: number, decay = 0.6, gain = 0
   const rnd = noise(seed);
   const f = new SVF(c.sr);
   f.set(6000, 0.5);
+  const lp = new SVF(c.sr);
+  lp.set(12000, 0.6); // the square-ring-mod metal aliases above this; keeps the wash silky
   const start = Math.round(t * c.sr);
   const n = Math.round(decay * 5 * c.sr);
   for (let i = 0; i < n; i++) {
     const s = i / c.sr;
     const metal = square(5170 * s) * square(7230 * s) * 0.3;
     const [, band, high] = f.process(rnd() + metal);
-    const v = (band * 0.4 + high) * Math.exp(-s / decay) * gain * edge(i, n, c.sr);
+    const v = lp.process(band * 0.4 + high)[0] * Math.exp(-s / decay) * gain * edge(i, n, c.sr);
     c.add(start + i, v, v * 0.9);
   }
 }
@@ -391,5 +395,81 @@ export function sweep(
     const [, band] = f.process(rnd());
     const g = (o.gainFrom ?? 0.1) + ((o.gainTo ?? 1) - (o.gainFrom ?? 0.1)) * p;
     c.add(start + i, band * g, band * g * 0.95);
+  }
+}
+
+/**
+ * Variable-speed playback (tape stop, backspin, rewind): reads `src` with a moving playhead and writes `out`.
+ * `rate(i)` is the playhead speed at output sample i (1 = normal, 0 = stopped, negative = backwards).
+ * Cubic interpolation; reading outside `src` gives silence. Feed it material band-limited to sr / (2 * max |rate|).
+ */
+export function varispeed(src: Float32Array, out: Float32Array, rate: (i: number) => number, start = 0): void {
+  const at = (k: number): number => (k >= 0 && k < src.length ? src[k] : 0);
+  let pos = start;
+  for (let i = 0; i < out.length; i++) {
+    const k = Math.floor(pos);
+    const t = pos - k;
+    const y0 = at(k - 1), y1 = at(k), y2 = at(k + 1), y3 = at(k + 2);
+    out[i] = y1 + 0.5 * t * (y2 - y0 + t * (2 * y0 - 5 * y1 + 4 * y2 - y3 + t * (3 * (y1 - y2) + y3 - y0)));
+    pos += rate(i);
+  }
+}
+
+/**
+ * Small stereo room / hall (Freeverb-style: 4 damped combs + 2 allpasses per side) added to the canvas.
+ * `size` 0..1 sets the decay, `mix` the wet level. Wrapping canvases run it twice so the tail carries over the seam.
+ */
+export function reverb(c: Canvas, o: { size?: number; damp?: number; mix?: number } = {}): void {
+  const { size = 0.7, damp = 0.35, mix = 0.25 } = o;
+  const scale = c.sr / 44100;
+  const fb = 0.7 + 0.28 * size;
+  const wet = [new Float32Array(c.length), new Float32Array(c.length)];
+  [c.L, c.R].forEach((x, ch) => {
+    const spread = ch * 23;
+    const combs = [1116, 1188, 1277, 1356].map((d) => ({ buf: new Float32Array(Math.round((d + spread) * scale)), i: 0, lp: 0 }));
+    const aps = [556, 441].map((d) => ({ buf: new Float32Array(Math.round((d + spread) * scale)), i: 0 }));
+    const y = wet[ch];
+    for (let pass = 0; pass < (c.wrap ? 2 : 1); pass++)
+      for (let n = 0; n < c.length; n++) {
+        const inp = x[n] * 0.25;
+        let acc = 0;
+        for (const cb of combs) {
+          const out = cb.buf[cb.i];
+          cb.lp = out * (1 - damp) + cb.lp * damp;
+          cb.buf[cb.i] = inp + cb.lp * fb;
+          cb.i = (cb.i + 1) % cb.buf.length;
+          acc += out;
+        }
+        for (const ap of aps) {
+          const b = ap.buf[ap.i];
+          ap.buf[ap.i] = acc + b * 0.5;
+          ap.i = (ap.i + 1) % ap.buf.length;
+          acc = b - acc;
+        }
+        y[n] = acc;
+      }
+  });
+  for (let n = 0; n < c.length; n++) {
+    c.L[n] += wet[0][n] * mix;
+    c.R[n] += wet[1][n] * mix;
+  }
+}
+
+/** Ping-pong echo added to the canvas (dub chords, throws). Wrapping canvases carry the repeats over the seam. */
+export function echo(c: Canvas, time: number, feedback: number, mix: number): void {
+  const d = Math.max(1, Math.min(c.length - 1, Math.round(time * c.sr)));
+  const n = c.length;
+  const wl = new Float32Array(n);
+  const wr = new Float32Array(n);
+  for (let pass = 0; pass < (c.wrap ? 3 : 1); pass++)
+    for (let i = 0; i < n; i++) {
+      const j = i - d < 0 ? (c.wrap ? i - d + n : -1) : i - d;
+      if (j < 0) continue;
+      wl[i] = feedback * ((c.L[j] + c.R[j]) * 0.5 + wr[j]);
+      wr[i] = feedback * wl[j];
+    }
+  for (let i = 0; i < n; i++) {
+    c.L[i] += wl[i] * mix;
+    c.R[i] += wr[i] * mix;
   }
 }

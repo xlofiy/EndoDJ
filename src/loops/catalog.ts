@@ -5,7 +5,7 @@
  *  - original loops and FX synthesised from code in this repository (MIT).
  * Everything is free to use in mixes, streams and releases.
  */
-import { Canvas, biquad, clap, crush, cymbal, hat, highpassCoeffs, kick, noise, peakingCoeffs, snare, square, sweep, synth, SVF, softClip, TAU, truePeak, type SynthNote } from './dsp';
+import { Canvas, biquad, clap, crush, cymbal, echo, hat, highpassCoeffs, kick, midiToHz, noise, peakingCoeffs, reverb, sawBL, snare, squareBL, sweep, synth, SVF, softClip, TAU, truePeak, varispeed, type SynthNote } from './dsp';
 
 export type Genre = 'EDM' | 'Rave' | 'Techno' | 'Eurobeat' | 'Aero' | 'Hardstyle' | 'Jersey Club' | 'Scene' | 'Breakcore' | 'Hyperpop' | 'FX' | 'DJ FX';
 export const GENRES: Genre[] = ['EDM', 'Rave', 'Techno', 'Eurobeat', 'Aero', 'Hardstyle', 'Jersey Club', 'Scene', 'Breakcore', 'Hyperpop', 'FX', 'DJ FX'];
@@ -256,6 +256,110 @@ function chordStabs(chords: [number, number[]][], steps: number[], bpm: number, 
   return out;
 }
 
+/** Add a part rendered on its own canvas (so an effect such as reverb touches that part only). */
+function mixIn(c: Canvas, part: Canvas, gain = 1): void {
+  for (let i = 0; i < c.length; i++) {
+    c.L[i] += part.L[i] * gain;
+    c.R[i] += part.R[i] * gain;
+  }
+}
+
+/** Render a part with reverb / echo on it alone and add it to the canvas. */
+function wetPart(c: Canvas, draw: (p: Canvas) => void, fx: (p: Canvas) => void): void {
+  const p = new Canvas(c.sr, c.length, c.wrap);
+  draw(p);
+  fx(p);
+  mixIn(c, p);
+}
+
+/** Under a snare-roll build: a softer noise sweep and a detuned saw rising an octave, both swelling to the drop. */
+function buildBed(c: Canvas, dur: number, seed: number): void {
+  sweep(c, 0, dur, seed, { from: 300, to: 7000, gainFrom: 0.02, gainTo: 0.4, res: 1.8 });
+  const n = Math.round(dur * c.sr);
+  const f = new SVF(c.sr);
+  const ph = [0, 0.5];
+  for (let i = 0; i < n; i++) {
+    const p = i / n;
+    const hz = midiToHz(48 + 12 * p * p);
+    let tone = 0;
+    for (let k = 0; k < 2; k++) {
+      const dt = (hz * (1 + (k ? 0.01 : -0.01))) / c.sr;
+      ph[k] += dt;
+      tone += sawBL(ph[k], dt) / 2;
+    }
+    f.set(400 + 5000 * p * p, 0.9);
+    const v = f.process(tone)[0] * 0.3 * p;
+    c.add(i, v * (1 - 0.3 * p), v * (1 + 0.3 * p) * 0.8);
+  }
+}
+
+/** Tempo-free riser: band-pass noise sweeping up, a detuned saw rising two octaves, swelling to the end, into a hall. */
+function riser(c: Canvas, dur: number, seed: number): void {
+  const n = Math.round(dur * c.sr);
+  const rnd = noise(seed);
+  const f = new SVF(c.sr);
+  const tf = new SVF(c.sr);
+  const ph = [0, 0.37, 0.71];
+  let fph = 0;
+  for (let i = 0; i < n; i++) {
+    const p = i / n;
+    f.set(250 * Math.pow(11000 / 250, p * p), 1.6);
+    const [, band] = f.process(rnd());
+    const hz = midiToHz(45 + 24 * Math.pow(p, 1.3));
+    let tone = 0;
+    for (let k = 0; k < 3; k++) {
+      const dt = (hz * (1 + (k - 1) * 0.008)) / c.sr;
+      ph[k] += dt;
+      tone += sawBL(ph[k], dt) / 3;
+    }
+    tf.set(300 + 7000 * p * p, 0.9);
+    const g = Math.pow(p, 1.4);
+    // tremolo speeding up 8 → 16 Hz over the last quarter, depth fading in: the classic "it's coming" flutter
+    const q = Math.max(0, (p - 0.75) * 4);
+    fph += (8 + 8 * q) / c.sr;
+    const flutter = 1 - 0.35 * q * (0.5 - 0.5 * Math.cos(TAU * fph));
+    const v = (band * 0.8 + tf.process(tone)[0] * 0.35) * g * flutter;
+    c.add(i, v, v * 0.94);
+  }
+  reverb(c, { size: 0.8, mix: 0.28 });
+}
+
+/**
+ * Source for the turntable FX: two bars of kick, bass and chord stabs at 128 BPM. Band-limited to
+ * about 5 kHz so reading it at 3.5x speed (backspin) does not alias.
+ */
+function turntablePhrase(sr: number): Canvas {
+  const bpm = 128;
+  const st = s16(bpm);
+  const p = new Canvas(sr, Math.round(32 * st * sr), false);
+  pattern('x...x...x...x...', st, 2, (t) => kick(p, t, { f0: 150, f1: 50, decay: 0.2, drive: 1.8, click: 0, gain: 0.9 }));
+  const bass: SynthNote[] = [];
+  for (let k = 0; k < 8; k++) bass.push({ t: (4 * k + 2) * st, dur: st * 1.5, note: [45, 45, 43, 41][k >> 1] });
+  synth(p, bass, { wave: 'saw', cutoff: 700, envMod: 1200, envDecay: 0.08, gain: 0.5 });
+  synth(p, chordStabs([[69, MINOR], [65, MAJOR]], [0, 3, 6, 10, 12], bpm, 1.2), { wave: 'saw', cutoff: 2500, envMod: 1500, envDecay: 0.1, gain: 0.25, width: 0.6 });
+  return p;
+}
+
+/** Play `src` through a moving playhead (see varispeed) into the canvas; fades as the platter slows (no held DC at a stop), stylus noise when backwards. */
+function turntable(c: Canvas, src: Canvas, rate: (i: number) => number, start: number, friction = 0): void {
+  const l = new Float32Array(c.length);
+  const r = new Float32Array(c.length);
+  varispeed(src.L, l, rate, start);
+  varispeed(src.R, r, rate, start);
+  const rnd = noise(77);
+  const f = new SVF(c.sr);
+  for (let i = 0; i < c.length; i++) {
+    const sp = Math.abs(rate(i));
+    let fr = 0;
+    if (friction && rate(i) < 0) {
+      f.set(500 + 900 * sp, 1.5);
+      fr = f.process(rnd())[1] * Math.min(1, sp) * 0.12 * friction;
+    }
+    const g = Math.sqrt(Math.min(1, sp));
+    c.add(i, (l[i] + fr) * g, (r[i] + fr) * g);
+  }
+}
+
 export const LOOPS: LoopDef[] = [
   ...BUNDLED,
   // ---------------------------------------------------------------- EDM
@@ -497,7 +601,7 @@ export const LOOPS: LoopDef[] = [
           snare(c, t, 1200 + b * 64 + k, { tone: 180 + 260 * p, gain: 0.35 + 0.55 * p, decay: 0.08 });
         }
       });
-      sweep(c, 0, 4 * bar, 77, { from: 300, to: 9000, gainFrom: 0.02, gainTo: 0.6, res: 3 });
+      buildBed(c, 4 * bar, 77);
     },
   },
 
@@ -681,7 +785,8 @@ export const LOOPS: LoopDef[] = [
       const riff = [52, 55, 59, 55, 52, 55, 62, 59];
       const notes: SynthNote[] = [];
       for (let i = 0; i < 32; i++) notes.push({ t: (4 * i + 2) * st, dur: st * 1.6, note: riff[i % 8] });
-      synth(c, notes, { wave: 'square', cutoff: 1800, envMod: 2500, envDecay: 0.08, res: 0.8, gain: 0.35, drive: 1.6, width: 0.5 });
+      // no reverb here: a washed off-beat lead pulls auto-BPM off the kick
+      synth(c, notes, { wave: 'square', cutoff: 2600, envMod: 3000, envDecay: 0.08, res: 0.8, gain: 0.42, drive: 1.6, width: 0.5 });
       pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 690 + i, { decay: 0.06, gain: 0.3 }));
       synth(c, [0, 4, 8, 12].map((b) => ({ t: b * 4 * st, dur: st * 15, note: 40 })), { wave: 'saw', cutoff: 300, gain: 0.45 });
       pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 200, f1: 50, decay: 0.3, drive: 2.5, gain: 0.9 }));
@@ -715,7 +820,7 @@ export const LOOPS: LoopDef[] = [
       // Am – Am – F – G, gated on 16ths
       const steps = [0, 2, 4, 6, 8, 10, 12, 14];
       const notes = chordStabs([[57, MINOR], [57, MINOR], [53, MAJOR], [55, MAJOR]], steps, bpm, 0.8);
-      synth(c, notes, { wave: 'supersaw', cutoff: 3000, envMod: 2000, envDecay: 0.06, res: 0.6, detune: 18, gain: 0.45, width: 0.9 });
+      wetPart(c, (p) => synth(p, notes, { wave: 'supersaw', cutoff: 3600, envMod: 2000, envDecay: 0.06, res: 0.6, detune: 18, gain: 0.65, width: 0.9 }), (p) => reverb(p, { size: 0.8, mix: 0.3 }));
       synth(c, [0, 1, 2, 3].map((b) => ({ t: (b * 16 * 60) / bpm / 4, dur: (15 * 60) / bpm / 4, note: [33, 33, 29, 31][b] })), { wave: 'saw', cutoff: 350, gain: 0.5 });
       for (let b = 0; b < 16; b++) kick(c, (b * 60) / bpm, { f0: 160, f1: 50, decay: 0.2, drive: 1.8, gain: 0.85 });
     },
@@ -962,7 +1067,14 @@ export const LOOPS: LoopDef[] = [
         [0, 2, 69], [2, 1, 72], [3, 1, 71], [4, 3, 69], [7, 1, 64], [8, 2, 65], [10, 2, 64], [12, 3, 69], [15, 1, 72],
       ];
       const notes = mel.map(([t, d, n], i) => ({ t: t * beat, dur: d * beat * 0.95, note: n, slide: i ? mel[i - 1][2] : undefined }));
-      synth(c, notes, { wave: 'supersaw', cutoff: 4000, res: 0.6, detune: 25, gain: 0.45, glide: 0.04, vibrato: 0.12, width: 1 });
+      wetPart(
+        c,
+        (p) => {
+          synth(p, notes, { wave: 'supersaw', cutoff: 5000, res: 0.6, detune: 25, gain: 0.7, glide: 0.04, vibrato: 0.12, width: 1 });
+          synth(p, notes.map((n) => ({ ...n, note: n.note + 12, slide: n.slide !== undefined ? n.slide + 12 : undefined })), { wave: 'saw', cutoff: 6000, gain: 0.2, glide: 0.04, vibrato: 0.12 });
+        },
+        (p) => reverb(p, { size: 0.85, mix: 0.35 }),
+      );
       synth(c, [0, 4, 8, 12].map((b, i) => ({ t: b * beat, dur: 4 * beat * 0.95, note: [45, 45, 41, 45][i] - 12 })), { wave: 'saw', cutoff: 250, gain: 0.5 });
       for (let b = 0; b < 16; b++) kick(c, b * beat, { f0: 300, f1: 55, sweep: 0.02, decay: 0.2, drive: 6, click: 0.6, gain: 0.8 });
     },
@@ -981,7 +1093,7 @@ export const LOOPS: LoopDef[] = [
       pattern('x...x...x...x...x.x.x.x.x.x.x.x.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', st, 4, (t, _a, i) =>
         snare(c, t, 890 + i, { gain: 0.3 + (i / 64) * 0.6, tone: 200 + i * 3 }),
       );
-      sweep(c, 0, 16 * 4 * st, 77, { from: 300, to: 9000, gainFrom: 0.05, gainTo: 0.7, res: 3 });
+      buildBed(c, 16 * 4 * st, 78);
     },
   },
 
@@ -1176,13 +1288,13 @@ export const LOOPS: LoopDef[] = [
     render(c, bpm) {
       // Dm – Bb – C – Dm, punchy detuned brass on the classic syncopation
       const notes = chordStabs([[62, MINOR], [58, MAJOR], [60, MAJOR], [62, MINOR]], [0, 3, 6, 10, 12], bpm, 1.2);
-      synth(c, notes, { wave: 'supersaw', cutoff: 2200, envMod: 3500, envDecay: 0.09, res: 0.7, detune: 20, gain: 0.45, width: 0.8 });
+      wetPart(c, (p) => synth(p, notes, { wave: 'supersaw', cutoff: 2800, envMod: 3500, envDecay: 0.09, res: 0.7, detune: 20, gain: 0.65, width: 0.8 }), (p) => reverb(p, { size: 0.5, mix: 0.2 }));
       const st = s16(bpm);
       const roots = [38, 34, 36, 38];
       const bass: SynthNote[] = [];
       for (let bar = 0; bar < 4; bar++) for (let b = 0; b < 4; b++) bass.push({ t: (bar * 16 + b * 4 + 2) * st, dur: st, note: roots[bar] });
       synth(c, bass, { wave: 'saw', cutoff: 600, gain: 0.45 });
-      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 170, f1: 52, decay: 0.18, drive: 1.8, gain: 0.85 }));
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 170, f1: 52, decay: 0.18, drive: 1.8, gain: 0.75 }));
     },
   },
   {
@@ -1422,7 +1534,7 @@ export const LOOPS: LoopDef[] = [
       pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => snare(c, t, 1480 + i, { gain: 0.15, tone: 1700, decay: 0.012, bright: 5000 }));
       pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 1500 + i, { decay: 0.045, gain: i % 2 ? 0.3 : 0.45, pan: i % 2 ? 0.5 : -0.5 }));
       pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 1540 + i, { decay: 0.14, gain: 0.35 }));
-      tame(c);
+      tame(c, 3);
     },
   },
   {
@@ -1458,7 +1570,7 @@ export const LOOPS: LoopDef[] = [
       pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 1700 + i, { decay: 0.05, gain: i % 4 === 2 ? 0.5 : 0.3, pan: 0.4 }));
       pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 1770 + i, { decay: 0.09, gain: 0.45, pan: -0.4 }));
       pattern('x...............', st, 4, (t, _a, i) => snare(c, t, 1790 + i, { gain: 0.15, tone: 1500, decay: 0.015, bright: 5000 }));
-      tame(c);
+      tame(c, 3);
     },
   },
   {
@@ -1660,78 +1772,6 @@ export const LOOPS: LoopDef[] = [
 
   // ---------------------------------------------------------------- FX one-shots
   {
-    id: 'fx-air-horn',
-    name: 'Air Horn',
-    genre: 'FX',
-    kind: 'sfx',
-    bpm: 0,
-    bars: 0,
-    seconds: 2.2,
-    steadyBeat: false,
-    render(c) {
-      const blasts = [
-        [0, 0.18],
-        [0.25, 0.18],
-        [0.5, 1.1],
-      ];
-      for (const [t, d] of blasts) {
-        synth(
-          c,
-          [70, 74, 77].map((n) => ({ t, dur: d, note: n, slide: n + 0.6 })),
-          { wave: 'square', cutoff: 3000, res: 1.5, gain: 0.45, drive: 2.5, detune: 15, glide: 0.08, release: 0.06 },
-        );
-      }
-    },
-  },
-  {
-    id: 'fx-riser',
-    name: 'White Noise Riser',
-    genre: 'FX',
-    kind: 'sfx',
-    bpm: 0,
-    bars: 0,
-    seconds: 4,
-    steadyBeat: false,
-    render(c) {
-      sweep(c, 0, 3.9, 21, { from: 200, to: 12000, gainFrom: 0.02, gainTo: 0.9, res: 2.5 });
-      // rising saw
-      let ph = 0;
-      for (let i = 0; i < 3.8 * c.sr; i++) {
-        const p = i / (3.8 * c.sr);
-        ph += (110 * Math.pow(8, p)) / c.sr;
-        const v = 2 * (ph - Math.floor(ph + 0.5)) * 0.15 * p;
-        c.add(i, v, v);
-      }
-    },
-  },
-  {
-    id: 'fx-downlifter',
-    name: 'Downlifter',
-    genre: 'FX',
-    kind: 'sfx',
-    bpm: 0,
-    bars: 0,
-    seconds: 3,
-    steadyBeat: false,
-    render(c) {
-      sweep(c, 0, 2.9, 31, { from: 10000, to: 150, gainFrom: 0.9, gainTo: 0.0, res: 2 });
-    },
-  },
-  {
-    id: 'fx-impact',
-    name: 'Sub Impact',
-    genre: 'FX',
-    kind: 'sfx',
-    bpm: 0,
-    bars: 0,
-    seconds: 3,
-    steadyBeat: false,
-    render(c) {
-      kick(c, 0, { f0: 140, f1: 28, sweep: 0.12, decay: 0.8, drive: 2, gain: 1 });
-      cymbal(c, 0, 41, 1.4, 0.35);
-    },
-  },
-  {
     id: 'fx-laser',
     name: 'Laser Zaps',
     genre: 'FX',
@@ -1775,32 +1815,6 @@ export const LOOPS: LoopDef[] = [
     },
   },
   {
-    id: 'fx-rewind',
-    name: 'Rewind',
-    genre: 'FX',
-    kind: 'sfx',
-    bpm: 0,
-    bars: 0,
-    seconds: 1.4,
-    steadyBeat: false,
-    render(c) {
-      const rnd = noise(55);
-      const f = new SVF(c.sr);
-      let ph = 0;
-      const n = Math.round(1.3 * c.sr);
-      for (let i = 0; i < n; i++) {
-        const p = i / n;
-        // fast backwards-spin wobble: pitch accelerates then drops
-        const speed = Math.sin(Math.PI * p) * 12;
-        ph += (60 * speed + 30) / c.sr;
-        f.set(400 + 4000 * Math.sin(Math.PI * p), 2);
-        const [, band] = f.process(rnd() * 0.5 + Math.sin(TAU * ph));
-        const v = band * 0.6 * (1 - p * 0.6);
-        c.add(i, v, v);
-      }
-    },
-  },
-  {
     id: 'fx-glitch',
     name: 'Glitch Stutter',
     genre: 'FX',
@@ -1824,17 +1838,565 @@ export const LOOPS: LoopDef[] = [
       }
     },
   },
+  // ---------------------------------------------------------------- set 4: two more per genre (drums + tonal)
+  {
+    id: 'edm-tech-house-groove',
+    name: 'Tech House Groove',
+    genre: 'EDM',
+    kind: 'drums',
+    bpm: 125,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      const sw = st * 0.12;
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 150, f1: 47, decay: 0.24, drive: 2, gain: 0.95 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 3000 + i, 0.6));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 3020 + i, { decay: 0.07, gain: 0.3 }));
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 3080 + i, { decay: 0.012, gain: i % 2 ? 0.14 : 0.07, pan: 0.3 }));
+      // rim shots on the off-16ths: the shuffle tech house lives on
+      pattern('...x..x....x.x.....x..x...x..x..', st, 4, (t, _a, i) => snare(c, t + sw, 3160 + i, { tone: 900, decay: 0.015, gain: 0.25, bright: 4000 }));
+    },
+  },
+  {
+    id: 'edm-future-rave-lead',
+    key: 'Fm',
+    name: 'Future Rave Lead',
+    genre: 'EDM',
+    kind: 'synth',
+    bpm: 126,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // Fm – Fm – Db – Eb, a dark detuned 16th riff over a sidechained sub
+      const chords = [[65, 68, 72], [65, 68, 77], [61, 65, 68], [63, 67, 70]];
+      const shape = [0, 1, 2, 1, 0, 2, 1, 2, 0, 1, 2, 1, 2, 0, 1, 0];
+      const notes: SynthNote[] = [];
+      for (let i = 0; i < 64; i++) if ('x.xxx.xxx.xxx.xx'[i % 16] === 'x') notes.push({ t: i * st, dur: st * 0.8, note: chords[i >> 4][shape[i % 16]], vel: i % 4 ? 0.75 : 1 });
+      synth(c, notes, { wave: 'supersaw', voices: 5, detune: 30, cutoff: 2000, envMod: 3500, envDecay: 0.07, res: 1.1, gain: 0.6, width: 0.9 });
+      synth(c, [41, 41, 37, 39].map((n, b) => ({ t: b * 16 * st, dur: 16 * st, note: n })), { wave: 'sine', cutoff: 400, gain: 0.3, release: 0.01, pump: { beat: 4 * st, depth: 0.9 } });
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 180, f1: 50, decay: 0.24, drive: 2.2, gain: 0.9 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 3200 + i, { decay: 0.06, gain: 0.22 }));
+    },
+  },
+  {
+    id: 'rave-bleep-bass',
+    key: 'Em',
+    name: 'Bleep & Bass',
+    genre: 'Rave',
+    kind: 'bass',
+    bpm: 135,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // early-90s Sheffield bleeps: pure sine blips over a huge sub, E minor
+      const sub: SynthNote[] = [
+        { t: 0, dur: st * 5, note: 40 }, { t: st * 6, dur: st * 2, note: 43 }, { t: st * 10, dur: st * 5, note: 40 },
+        { t: st * 16, dur: st * 5, note: 40 }, { t: st * 22, dur: st * 2, note: 47 }, { t: st * 26, dur: st * 4, note: 38, slide: 40 },
+      ];
+      synth(c, [...sub, ...sub.map((n) => ({ ...n, t: n.t + 32 * st }))], { wave: 'sine', cutoff: 2000, gain: 0.9, drive: 1.8, glide: 0.04, release: 0.03 });
+      const bleeps = [76, 79, 83, 79, 76, 71, 74, 76];
+      const bl: SynthNote[] = [];
+      pattern('x..x..x...x.x...', st, 4, (t, _a, i) => bl.push({ t, dur: st * 0.6, note: bleeps[(i >> 1) % 8], vel: 0.8 }));
+      synth(c, bl, { wave: 'sine', cutoff: 9000, gain: 0.3, release: 0.02, width: 0.5 });
+      pattern('x.....x...x.....', st, 4, (t) => kick(c, t, { f0: 140, f1: 50, decay: 0.14, drive: 1.6, gain: 0.8 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => snare(c, t, 3300 + i, { tone: 200, gain: 0.6, decay: 0.1 }));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 3340 + i, { decay: 0.025, gain: 0.16 }));
+    },
+  },
+  {
+    id: 'rave-hardcore-kicks',
+    name: 'Hardcore Rave Drums',
+    genre: 'Rave',
+    kind: 'drums',
+    bpm: 145,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 220, f1: 52, sweep: 0.03, decay: 0.2, drive: 3.2, click: 0.5, gain: 0.95 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 3400 + i, 0.6));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 3420 + i, { decay: 0.08, gain: 0.3 }));
+      // snare fills at the ends of bars 2 (short) and 4 (long)
+      pattern('............................xxxx........................x.xxxxxx', st, 4, (t, _a, i) => snare(c, t, 3460 + i, { tone: 230, gain: 0.45, decay: 0.06 }));
+      cymbal(c, 0, 3499, 0.9, 0.22);
+    },
+  },
+  {
+    id: 'techno-hard-groove',
+    name: 'Hard Techno Groove',
+    genre: 'Techno',
+    kind: 'drums',
+    bpm: 145,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // driven kick with a rumble tail (a low, filtered echo of itself on the off-16ths)
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 160, f1: 44, sweep: 0.03, decay: 0.22, drive: 4, click: 0.4, gain: 0.95 }));
+      pattern('..x...x...x...x.', st, 4, (t) => kick(c, t, { f0: 60, f1: 42, decay: 0.12, drive: 2, click: 0, gain: 0.25 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 3500 + i, { decay: 0.06, gain: 0.32 }));
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => cymbal(c, t, 3560 + i, 0.08, i % 2 ? 0.05 : 0.09));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 3630 + i, 0.4));
+    },
+  },
+  {
+    id: 'techno-dub-chord',
+    key: 'Cm',
+    name: 'Dub Techno Chords',
+    genre: 'Techno',
+    kind: 'synth',
+    bpm: 126,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // Cm7 stabs drowned in dotted-8th echoes and a hall, Fm7 on the last bar
+      const notes = chordStabs([[60, [0, 3, 7, 10]], [60, [0, 3, 7, 10]], [60, [0, 3, 7, 10]], [53, [0, 3, 7, 10, 15]]], [2, 10], bpm, 1);
+      wetPart(
+        c,
+        (p) => synth(p, notes, { wave: 'saw', cutoff: 700, envMod: 1400, envDecay: 0.12, res: 1.1, gain: 0.5, width: 0.6, release: 0.08 }),
+        (p) => {
+          echo(p, 3 * st, 0.45, 0.7);
+          reverb(p, { size: 0.85, damp: 0.5, mix: 0.4 });
+        },
+      );
+      synth(c, [36, 36, 36, 29].map((n, b) => ({ t: b * 16 * st, dur: 15 * st, note: n })), { wave: 'sine', cutoff: 300, gain: 0.4 });
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 150, f1: 46, decay: 0.26, drive: 2.4, gain: 1 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 3700 + i, { decay: 0.04, gain: 0.18 }));
+    },
+  },
+  {
+    id: 'eurobeat-disco-drums',
+    name: 'Eurobeat Disco Drums',
+    genre: 'Eurobeat',
+    kind: 'drums',
+    bpm: 160,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 170, f1: 52, decay: 0.17, drive: 1.9, gain: 0.95 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => {
+        snare(c, t, 3800 + i, { tone: 210, gain: 0.55, decay: 0.12 });
+        clap(c, t, 3840 + i, 0.45);
+      });
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 3880 + i, { decay: 0.09, gain: 0.32 }));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 3940 + i, { decay: 0.015, gain: 0.12, pan: 0.4 }));
+      cymbal(c, 0, 3999, 1.1, 0.25);
+    },
+  },
+  {
+    id: 'eurobeat-lead-arp',
+    key: 'Bm',
+    name: 'Eurobeat Octave Lead',
+    genre: 'Eurobeat',
+    kind: 'synth',
+    bpm: 156,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // Bm – G – A – F#m: the 16th lead that jumps octaves, over the off-beat octave bass
+      const chords = [[71, 74, 78], [67, 71, 74], [69, 73, 76], [66, 69, 73]];
+      const notes: SynthNote[] = [];
+      for (let i = 0; i < 64; i++) {
+        const ch = chords[i >> 4];
+        notes.push({ t: i * st, dur: st * 0.85, note: ch[[0, 1, 2, 1][i % 4]] + (i % 8 >= 4 ? 12 : 0), vel: i % 2 ? 0.7 : 1 });
+      }
+      wetPart(c, (p) => synth(p, notes, { wave: 'supersaw', voices: 5, detune: 18, cutoff: 2800, envMod: 2500, envDecay: 0.05, gain: 0.45, width: 0.8 }), (p) => reverb(p, { size: 0.5, mix: 0.15 }));
+      const roots = [47, 43, 45, 42];
+      const bass: SynthNote[] = [];
+      for (let i = 0; i < 32; i++) bass.push({ t: i * 2 * st, dur: st * 0.9, note: roots[i >> 3] - (i % 2 ? 0 : 12) });
+      synth(c, bass, { wave: 'saw', cutoff: 900, envMod: 1200, envDecay: 0.05, gain: 0.5 });
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 170, f1: 52, decay: 0.16, drive: 1.8, gain: 0.85 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 4000 + i, 0.5));
+    },
+  },
+  {
+    id: 'aero-glossy-2step',
+    name: 'Glossy 2-Step',
+    genre: 'Aero',
+    kind: 'drums',
+    bpm: 132,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      const sw = st * 0.2;
+      // UK garage skip: kick on 1 and the "and" of 3, crisp snare on 2 and 4, swung shaker
+      pattern('x.........x.....x.........x..x..', st, 4, (t) => kick(c, t, { f0: 150, f1: 50, decay: 0.2, drive: 1.6, gain: 0.95 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => {
+        snare(c, t, 4100 + i, { tone: 230, gain: 0.55, decay: 0.09, bright: 3500 });
+        clap(c, t, 4140 + i, 0.35);
+      });
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t + (i % 2 ? sw : 0), 4180 + i, { decay: 0.02, gain: i % 2 ? 0.16 : 0.08, pan: i % 4 < 2 ? -0.3 : 0.3 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t + sw, 4260 + i, { decay: 0.06, gain: 0.18 }));
+    },
+  },
+  {
+    id: 'aero-marimba-groove',
+    key: 'C',
+    name: 'Marimba Groove',
+    genre: 'Aero',
+    kind: 'synth',
+    bpm: 112,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // C – Am – F – G, sunny mallet pattern (sine body + quiet 4th-partial "tock")
+      const chords = [[60, 64, 67, 72], [57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67]];
+      const notes: SynthNote[] = [];
+      pattern('x.xx.x.xx.x.x.x.', st, 4, (t, _a, i) => notes.push({ t, dur: st * 0.3, note: chords[i >> 4][[0, 2, 1, 3, 2, 1, 3, 0][(i >> 1) % 8]] + 12, vel: i % 4 ? 0.7 : 1 }));
+      wetPart(
+        c,
+        (p) => {
+          synth(p, notes, { wave: 'sine', cutoff: 8000, gain: 0.5, release: 0.25, width: 0.7 }, 4300);
+          synth(p, notes.map((n) => ({ ...n, note: n.note + 24, dur: 0.01, vel: (n.vel ?? 1) * 0.35 })), { wave: 'sine', cutoff: 12000, gain: 0.5, release: 0.04 }, 4301);
+        },
+        (p) => reverb(p, { size: 0.6, mix: 0.25 }),
+      );
+      synth(c, chords.map((ch, b) => ({ t: b * 16 * st, dur: 15 * st, note: ch[0] - 24 })), { wave: 'tri', cutoff: 600, gain: 0.45 });
+      pattern('x.......x.......', st, 4, (t) => kick(c, t, { f0: 140, f1: 50, decay: 0.18, drive: 1.4, gain: 0.85 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 4320 + i, 0.45));
+      pattern('xxxxxxxxxxxxxxxx', st, 4, (t, _a, i) => hat(c, t, 4340 + i, { decay: 0.02, gain: i % 2 ? 0.1 : 0.05 }));
+    },
+  },
+  {
+    id: 'hardstyle-groove-drums',
+    name: 'Hardstyle Groove',
+    genre: 'Hardstyle',
+    kind: 'drums',
+    bpm: 150,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // distorted "punch" kick with its tok click, off-beat hats and a clap, the rhythm under every hardstyle drop
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 320, f1: 52, sweep: 0.018, decay: 0.22, drive: 7, click: 0.7, gain: 0.85 }));
+      pattern('..x...x...x...x.', st, 4, (t, _a, i) => hat(c, t, 4400 + i, { decay: 0.07, gain: 0.35 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 4460 + i, 0.55));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 4500 + i, { decay: 0.015, gain: 0.1, pan: -0.4 }));
+    },
+  },
+  {
+    id: 'hardstyle-anthem-chords',
+    key: 'Gm',
+    name: 'Anthem Chords',
+    genre: 'Hardstyle',
+    kind: 'synth',
+    bpm: 150,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const beat = 60 / bpm;
+      // Gm – Eb – Bb – F, huge sidechained supersaw chords held for the bar
+      const chords: [number, number[]][] = [[55, [0, 3, 7, 12, 15]], [51, [0, 4, 7, 12, 16]], [58, [0, 4, 7, 12]], [53, [0, 4, 7, 12, 16]]];
+      const notes: SynthNote[] = [];
+      chords.forEach(([r, iv], b) => iv.forEach((x) => notes.push({ t: b * 4 * beat, dur: 4 * beat * 0.97, note: r + x })));
+      wetPart(c, (p) => synth(p, notes, { wave: 'supersaw', detune: 28, cutoff: 3500, res: 0.6, gain: 0.55, attack: 0.01, release: 0.1, width: 1, pump: { beat, depth: 0.85 } }), (p) => reverb(p, { size: 0.85, mix: 0.3 }));
+      // kick tuned to G (49 Hz): a distorted hardstyle kick is a bass note
+      for (let b = 0; b < 16; b++) kick(c, b * beat, { f0: 300, f1: 49, sweep: 0.02, decay: 0.2, drive: 6, click: 0.6, gain: 0.8 });
+    },
+  },
+  {
+    id: 'jersey-club-pluck',
+    key: 'Gm',
+    name: 'Jersey Club Pluck',
+    genre: 'Jersey Club',
+    kind: 'synth',
+    bpm: 140,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // bouncy G minor pluck hook (Gm – Eb – Bb – F) over the signature kick run
+      const hook = [67, 70, 74, 79, 67, 63, 70, 67, 70, 74, 67, 74, 65, 69, 72, 67];
+      const notes: SynthNote[] = [];
+      pattern('x..x..x.x..x..x.', st, 4, (t, _a, i) => notes.push({ t, dur: st * 0.5, note: hook[((i >> 4) * 4 + ((i % 16) >> 2)) % 16], vel: i % 16 ? 0.8 : 1 }));
+      wetPart(c, (p) => synth(p, notes, { wave: 'square', cutoff: 1500, envMod: 4000, envDecay: 0.05, res: 0.9, gain: 0.4, release: 0.05, width: 0.6 }), (p) => reverb(p, { size: 0.5, mix: 0.2 }));
+      synth(c, [43, 39, 46, 41].map((n, b) => ({ t: b * 16 * st, dur: 15 * st, note: n })), { wave: 'saw', cutoff: 500, gain: 0.4 });
+      pattern('x...x...x..x..x.', st, 4, (t) => kick(c, t, { f0: 170, f1: 49, decay: 0.16, drive: 2.2, gain: 0.85 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 4600 + i, 0.6));
+    },
+  },
+  {
+    id: 'jersey-club-sliding-808',
+    key: 'Fm',
+    name: 'Jersey Sliding 808',
+    genre: 'Jersey Club',
+    kind: 'bass',
+    bpm: 140,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // F minor 808 riding the kick run, sliding up to Ab and C
+      const line: SynthNote[] = [
+        { t: 0, dur: st * 3.5, note: 41 }, { t: st * 4, dur: st * 3.5, note: 41 }, { t: st * 8, dur: st * 2.5, note: 44, slide: 41 },
+        { t: st * 11, dur: st * 2.5, note: 48, slide: 44 }, { t: st * 14, dur: st * 2, note: 41 },
+        { t: st * 16, dur: st * 3.5, note: 41 }, { t: st * 20, dur: st * 3.5, note: 39 }, { t: st * 24, dur: st * 2.5, note: 44 },
+        { t: st * 27, dur: st * 2.5, note: 46, slide: 44 }, { t: st * 30, dur: st * 2, note: 48, slide: 41 },
+      ];
+      synth(c, [...line, ...line.map((n) => ({ ...n, t: n.t + 32 * st }))], { wave: 'sine', cutoff: 6000, gain: 0.9, drive: 3, glide: 0.05, release: 0.03 });
+      pattern('x...x...x..x..x.', st, 4, (t) => kick(c, t, { f0: 180, f1: 60, decay: 0.07, drive: 2, gain: 0.75 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 4700 + i, 0.7));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 4720 + i, { decay: 0.02, gain: 0.15 }));
+    },
+  },
+  {
+    id: 'scene-electro-drums',
+    name: 'Electro House Drums',
+    genre: 'Scene',
+    kind: 'drums',
+    bpm: 130,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // blog-era electro: fat clipped kick, snare + clap stack, 8th hats, a 9-bit crushed bus
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 190, f1: 50, decay: 0.22, drive: 3, click: 0.5, gain: 0.95 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => {
+        snare(c, t, 4800 + i, { tone: 190, gain: 0.6, decay: 0.12, bright: 2200 });
+        clap(c, t, 4840 + i, 0.55);
+      });
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 4880 + i, { decay: i % 2 ? 0.05 : 0.02, gain: 0.22 }));
+      pattern('..........x.....', st, 4, (t, _a, i) => snare(c, t, 4940 + i, { tone: 260, gain: 0.25, decay: 0.05 }));
+      for (let i = 0; i < c.length; i++) {
+        c.L[i] = crush(c.L[i], 9);
+        c.R[i] = crush(c.R[i], 9);
+      }
+    },
+  },
+  {
+    id: 'scene-crunkcore-lead',
+    key: 'C#m',
+    name: 'Crunkcore Trance Lead',
+    genre: 'Scene',
+    kind: 'synth',
+    bpm: 140,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // C#m – C#m – A – B, a cheesy trancey saw lead in 8ths, MySpace 2008
+      const mel = [73, 76, 80, 76, 73, 76, 80, 85, 80, 76, 73, 76, 80, 85, 80, 73, 69, 73, 76, 73, 69, 73, 76, 81, 71, 75, 78, 75, 71, 75, 78, 83];
+      const notes = mel.map((n, i) => ({ t: i * 2 * st, dur: st * 1.6, note: n, vel: i % 2 ? 0.8 : 1 }));
+      wetPart(c, (p) => synth(p, notes, { wave: 'supersaw', voices: 5, detune: 22, cutoff: 3200, envMod: 2000, envDecay: 0.08, gain: 0.45, width: 0.8 }), (p) => reverb(p, { size: 0.6, mix: 0.2 }));
+      synth(c, [37, 37, 33, 35].map((n, b) => ({ t: b * 16 * st, dur: 15 * st, note: n })), { wave: 'saw', cutoff: 350, gain: 0.45 });
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 190, f1: 50, decay: 0.2, drive: 2.6, gain: 0.85 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 5000 + i, 0.6));
+    },
+  },
+  {
+    id: 'breakcore-ragga-break',
+    name: 'Ragga Jungle Break',
+    genre: 'Breakcore',
+    kind: 'drums',
+    bpm: 170,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // two bars of a chopped think-style break, then a stuttered, rolling variation
+      pattern('x.........x.....x.x.......x.....x.x.....x.x..x..xx..x...x.....x.', st, 4, (t) => kick(c, t, { f0: 160, f1: 50, decay: 0.12, drive: 2.4, gain: 0.95 }));
+      pattern('....o..x.x..o..x....o..x.x..o.x.....o..x.xxxo.x.....o.xxx.xooxxx', st, 4, (t, a, i) => snare(c, t, 5100 + i, { gain: a ? 0.85 : 0.4, tone: 230, decay: 0.07 }));
+      pattern('x.x.x.x.x.x.x.x.', st, 4, (t, _a, i) => hat(c, t, 5200 + i, { decay: 0.025, gain: 0.2 }));
+      cymbal(c, 0, 5299, 0.7, 0.2);
+      for (let i = 0; i < c.length; i++) {
+        c.L[i] = softClip(c.L[i], 1.7);
+        c.R[i] = softClip(c.R[i], 1.7);
+      }
+    },
+  },
+  {
+    id: 'breakcore-chip-lead',
+    key: 'Am',
+    name: 'Chiptune Shred',
+    genre: 'Breakcore',
+    kind: 'synth',
+    bpm: 180,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // Am – F – C – G 8-bit arpeggios (crushed pulse) over a straight breakcore kick/snare
+      const chords = [[69, 72, 76], [65, 69, 72], [72, 76, 79], [67, 71, 74]];
+      const notes: SynthNote[] = [];
+      for (let i = 0; i < 64; i++) notes.push({ t: i * st, dur: st * 0.9, note: chords[i >> 4][i % 3] + (i % 6 >= 3 ? 12 : 0), vel: i % 4 ? 0.7 : 1 });
+      synth(c, notes, { wave: 'square', cutoff: 5000, gain: 0.35, bits: 5, release: 0.01, width: 0.4 });
+      synth(c, chords.map((ch, b) => ({ t: b * 16 * st, dur: 15 * st, note: ch[0] - 24 })), { wave: 'tri', cutoff: 2000, gain: 0.5, bits: 6 });
+      pattern('x.....x...x.....', st, 4, (t) => kick(c, t, { f0: 170, f1: 50, decay: 0.1, drive: 2.5, gain: 0.85 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => snare(c, t, 5300 + i, { tone: 240, gain: 0.7, decay: 0.08 }));
+    },
+  },
+  {
+    id: 'hyperpop-digicore-drums',
+    name: 'Digicore Drums',
+    genre: 'Hyperpop',
+    kind: 'drums',
+    bpm: 150,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // trap pocket: syncopated kick, snare + clap on 2 and 4, hats that roll into triplets and 32nds
+      pattern('x.....x...x.....x.....x.x.......', st, 4, (t) => kick(c, t, { f0: 190, f1: 52, decay: 0.16, drive: 2.4, gain: 0.95 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => {
+        snare(c, t, 5400 + i, { tone: 220, gain: 0.5, decay: 0.09, bright: 3500 });
+        clap(c, t, 5440 + i, 0.5);
+      });
+      const bar = 16 * st;
+      for (let b = 0; b < 4; b++) {
+        for (let k = 0; k < 12; k++) hat(c, b * bar + k * 2 * st, 5480 + b * 40 + k, { decay: 0.015, gain: k % 2 ? 0.12 : 0.18 });
+        // beat 4: a triplet roll (bars 1, 3) or a 32nd roll (bars 2, 4)
+        const n = b % 2 ? 8 : 6;
+        for (let k = 0; k < n; k++) hat(c, b * bar + 12 * st + (k * 4 * st) / n, 5500 + b * 40 + k, { decay: 0.01, gain: 0.1 + 0.02 * k, pan: k % 2 ? 0.4 : -0.4 });
+      }
+    },
+  },
+  {
+    id: 'hyperpop-nightcore-lead',
+    key: 'E',
+    name: 'Nightcore Supersaw',
+    genre: 'Hyperpop',
+    kind: 'synth',
+    bpm: 165,
+    bars: 4,
+    steadyBeat: true,
+    render(c, bpm) {
+      const st = s16(bpm);
+      // E – B – C#m – A, sped-up euphoric plucks with a sparkle octave on top
+      const chords = [[64, 68, 71, 76], [59, 63, 66, 71], [61, 64, 68, 73], [57, 61, 64, 69]];
+      const notes: SynthNote[] = [];
+      pattern('x.xx.x.xx.x.x.xx', st, 4, (t, _a, i) => notes.push({ t, dur: st * 0.7, note: chords[i >> 4][(i >> 1) % 4] + 12, vel: i % 4 ? 0.75 : 1 }));
+      wetPart(
+        c,
+        (p) => {
+          synth(p, notes, { wave: 'supersaw', voices: 5, detune: 20, cutoff: 2500, envMod: 5000, envDecay: 0.06, gain: 0.45, width: 1 });
+          synth(p, notes.map((n) => ({ ...n, note: n.note + 12, vel: (n.vel ?? 1) * 0.5 })), { wave: 'square', cutoff: 7000, gain: 0.18, release: 0.03 });
+        },
+        (p) => reverb(p, { size: 0.6, mix: 0.22 }),
+      );
+      synth(c, chords.map((ch, b) => ({ t: b * 16 * st, dur: 15 * st, note: ch[0] - 24 })), { wave: 'sine', cutoff: 500, gain: 0.5, drive: 2 });
+      pattern('x...x...x...x...', st, 4, (t) => kick(c, t, { f0: 180, f1: 52, decay: 0.14, drive: 2, gain: 0.85 }));
+      pattern('....x.......x...', st, 4, (t, _a, i) => clap(c, t, 5600 + i, 0.55));
+    },
+  },
+  // ---------------------------------------------------------------- DJ one-shots (horn, risers, impacts, turntable moves)
+  ...(
+    [
+      ['fx-air-horn', 'Air Horn', 2.2, (c: Canvas) => {
+        // classic 3-blast (short, short, long): buzzy detuned horns a fifth apart, scooping up into pitch, honky formant
+        const horn = new Canvas(c.sr, c.length, false);
+        for (const [t, d] of [[0, 0.13], [0.22, 0.13], [0.44, 1.0]]) {
+          const notes = [70, 77].map((n, k) => ({ t, dur: d, note: n, slide: n - 2.5, vel: k ? 0.55 : 1 }));
+          synth(horn, notes, { wave: 'supersaw', voices: 3, detune: 14, cutoff: 4200, res: 0.7, gain: 0.5, drive: 2.8, glide: 0.025, attack: 0.012, release: 0.03, vibrato: 0.08, width: 0.5 }, 7);
+        }
+        for (const x of [horn.L, horn.R]) {
+          biquad(x, peakingCoeffs(c.sr, 1700, 1.4, 7));
+          biquad(x, peakingCoeffs(c.sr, 350, 1, -4));
+        }
+        reverb(horn, { size: 0.55, mix: 0.18 });
+        mixIn(c, horn);
+      }],
+      // shortcut: fixed 7.5 / 15 s (4 / 8 bars at 128 only), make them tempo-synced builds when one-shots can follow the deck
+      ['fx-riser', 'Riser (4 bars @ 128)', 7.5, (c: Canvas) => riser(c, 7.45, 21)],
+      ['fx-uplifter', 'Riser (8 bars @ 128)', 15, (c: Canvas) => riser(c, 14.95, 61)],
+      ['fx-downlifter', 'Downlifter', 3.5, (c: Canvas) => {
+        const n = Math.round(3.2 * c.sr);
+        const rnd = noise(31);
+        const f = new SVF(c.sr);
+        const ph = [0, 0.33, 0.66];
+        for (let i = 0; i < n; i++) {
+          const p = i / n;
+          const amp = Math.pow(1 - p, 1.6);
+          f.set(9000 * Math.pow(180 / 9000, Math.sqrt(p)), 1.4);
+          const [, band] = f.process(rnd());
+          // falling detuned saw, two octaves down
+          const hz = midiToHz(79 - 30 * Math.sqrt(p));
+          let tone = 0;
+          for (let k = 0; k < 3; k++) {
+            const dt = (hz * (1 + (k - 1) * 0.006)) / c.sr;
+            ph[k] += dt;
+            tone += sawBL(ph[k], dt) / 3;
+          }
+          const v = (band * 0.7 + tone * 0.25) * amp * Math.min(1, i / (0.004 * c.sr));
+          c.add(i, v, v * 0.92);
+        }
+        reverb(c, { size: 0.85, mix: 0.3 });
+      }],
+      ['fx-impact', 'Impact', 4, (c: Canvas) => {
+        // boom (sub kick) + noise thump + crash, all into a big hall; the sub stays dry so it hits hard
+        kick(c, 0, { f0: 120, f1: 32, sweep: 0.09, decay: 0.9, drive: 2.4, click: 0.5, gain: 1 });
+        const top = new Canvas(c.sr, c.length, false);
+        const rnd = noise(41);
+        const f = new SVF(c.sr);
+        f.set(900, 0.8);
+        for (let i = 0; i < 0.5 * c.sr; i++) {
+          const v = f.process(rnd())[0] * Math.exp(-i / (0.09 * c.sr)) * 1.2;
+          top.add(i, v, v);
+        }
+        cymbal(top, 0, 43, 1.3, 0.45);
+        reverb(top, { size: 0.9, damp: 0.25, mix: 0.6 });
+        mixIn(c, top);
+      }],
+      ['fx-sub-drop', 'Sub Drop', 3, (c: Canvas) => {
+        // 70 → 28 Hz sine with a little 2nd/3rd harmonic so it still reads on small speakers
+        const n = Math.round(2.9 * c.sr);
+        let ph = 0;
+        for (let i = 0; i < n; i++) {
+          const s = i / c.sr;
+          ph += (28 + 42 * Math.exp(-s / 0.7)) / c.sr;
+          const v = softClip(Math.sin(TAU * ph) * 1.6, 1.4) * Math.exp(-s / 1.1) * Math.min(1, s / 0.003);
+          c.add(i, v);
+        }
+      }],
+      ['fx-reverse-cymbal', 'Reverse Cymbal', 3, (c: Canvas) => {
+        // crash plus its room, flipped: swells into the downbeat at the end
+        const tmp = new Canvas(c.sr, c.length, false);
+        cymbal(tmp, 0.004, 51, 0.8, 0.6);
+        reverb(tmp, { size: 0.8, mix: 0.45 });
+        for (let i = 0; i < c.length; i++) c.add(i, tmp.L[c.length - 1 - i], tmp.R[c.length - 1 - i]);
+      }],
+      ['fx-tape-stop', 'Tape Stop', 1.6, (c: Canvas) => {
+        // a bar of music whose playhead slows from full speed to a halt
+        const src = turntablePhrase(c.sr);
+        const run = 0.2 * c.sr;
+        const stop = 1.1 * c.sr;
+        const rate = (i: number) => (i < run ? 1 : Math.pow(Math.max(0, 1 - (i - run) / stop), 1.7));
+        turntable(c, src, rate, 0);
+      }],
+      ['fx-rewind', 'Rewind', 1.6, (c: Canvas) => {
+        // the DJ drags the record back by hand: backwards at a wobbling 1.5–3.5x, then lets go
+        const src = turntablePhrase(c.sr);
+        const run = 0.25 * c.sr;
+        const back = 1.1 * c.sr;
+        const rate = (i: number) => {
+          if (i < run) return 1;
+          const p = (i - run) / back;
+          return p >= 1 ? 0 : -(2.5 + Math.sin(TAU * 3.5 * p)) * Math.min(1, p * 12) * (1 - p * p);
+        };
+        turntable(c, src, rate, 2 * c.sr, 1);
+      }],
+      ['fx-backspin', 'Backspin', 2, (c: Canvas) => {
+        // the platter is flung backwards (about 3.5x) and spins down to a stop
+        const src = turntablePhrase(c.sr);
+        const run = 0.3 * c.sr;
+        const rate = (i: number) => (i < run ? 1 : -3.5 * Math.min(1, (i - run) / (0.03 * c.sr)) * Math.exp(-(i - run) / (0.42 * c.sr)));
+        turntable(c, src, rate, 2 * c.sr, 1);
+      }],
+    ] as [string, string, number, (c: Canvas) => void][]
+  ).map(
+    ([id, name, seconds, render]): LoopDef => ({ id, name, genre: 'FX', kind: 'sfx', bpm: 0, bars: 0, seconds, steadyBeat: false, render }),
+  ),
   // ---------------------------------------------------------------- more FX one-shots (set 3)
   ...(
     [
-      ['fx-sub-drop', 'Sub Drop', 3, (c: Canvas) => kick(c, 0, { f0: 90, f1: 25, sweep: 0.9, decay: 1.2, drive: 1.5 })],
       ['fx-808-slide', '808 Slide Down', 2, (c: Canvas) => synth(c, [{ t: 0, dur: 1.6, note: 31, slide: 43 }], { wave: 'sine', cutoff: 2000, gain: 0.9, drive: 3, glide: 0.4 })],
-      ['fx-reverse-cymbal', 'Reverse Cymbal', 3, (c: Canvas) => {
-        const tmp = new Canvas(c.sr, c.length, false);
-        cymbal(tmp, 0, 51, 0.9, 0.6);
-        for (let i = 0; i < c.length; i++) c.add(i, tmp.L[c.length - 1 - i], tmp.R[c.length - 1 - i]);
-      }],
-      ['fx-uplifter', 'Uplifter (8 s)', 8, (c: Canvas) => sweep(c, 0, 7.9, 61, { from: 150, to: 14000, gainFrom: 0.01, gainTo: 1, res: 3 })],
       ['fx-whoosh', 'Whoosh', 1.5, (c: Canvas) => {
         sweep(c, 0, 0.7, 71, { from: 400, to: 6000, gainFrom: 0.05, gainTo: 0.9, res: 1.5 });
         sweep(c, 0.7, 0.7, 72, { from: 6000, to: 300, gainFrom: 0.9, gainTo: 0.0, res: 1.5 });
@@ -1860,15 +2422,6 @@ export const LOOPS: LoopDef[] = [
           c.add(i, v * 0.7);
         }
       }],
-      ['fx-tape-stop', 'Tape Stop', 1.5, (c: Canvas) => {
-        let ph = 0;
-        for (let i = 0; i < 1.4 * c.sr; i++) {
-          const p = i / (1.4 * c.sr);
-          ph += (220 * (1 - p) * (1 - p)) / c.sr;
-          const v = (2 * (ph - Math.floor(ph + 0.5)) * 0.5 + Math.sin(TAU * ph * 0.5) * 0.5) * (1 - p);
-          c.add(i, v * 0.7);
-        }
-      }],
       ['fx-bell', 'Bell Hit', 3, (c: Canvas) => {
         // inharmonic partials of a struck bell
         for (const [ratio, amp, dec] of [[1, 0.6, 1.4], [2.76, 0.3, 0.9], [5.4, 0.2, 0.5], [8.93, 0.1, 0.3]]) {
@@ -1888,7 +2441,8 @@ export const LOOPS: LoopDef[] = [
           const t = k * 0.11;
           for (let i = 0; i < 0.05 * c.sr; i++) {
             const s = i / c.sr;
-            c.add(Math.round(t * c.sr) + i, square((1200 - k * 100) * s) * 0.4 * (1 - s / 0.05));
+            const dt = (1200 - k * 100) / c.sr;
+            c.add(Math.round(t * c.sr) + i, squareBL(i * dt, dt) * 0.4 * (1 - s / 0.05));
           }
         }
       }],
