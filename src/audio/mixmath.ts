@@ -73,6 +73,18 @@ export function filterKnob(v: number): FilterSetting {
   return { type: 'highpass', frequency: 20 * Math.pow(8000 / 20, t), q: 0.707 + t * 2 };
 }
 
+/**
+ * BiquadFilter settings for the filter knob that do not click. Centre keeps the current type at its pass-through end
+ * (in Web Audio a low-pass at Nyquist and a high-pass at 0 Hz are exact pass-throughs): an all-pass there inverted the
+ * polarity, so engaging the filter jumped the waveform, and a high-pass engaged from 20 kHz dropped out (-68 dB).
+ * `from`: the type changes, so set the frequency to this pass-through value first, then glide to `frequency`.
+ */
+export function filterNodeSetting(v: number, current: 'lowpass' | 'highpass', nyquist: number): { type: 'lowpass' | 'highpass'; frequency: number; q: number; from?: number } {
+  const f = filterKnob(v);
+  if (f.type === 'off') return { type: current, frequency: current === 'lowpass' ? nyquist : 0, q: f.q };
+  return { type: f.type, frequency: f.frequency, q: f.q, from: f.type === current ? undefined : f.type === 'lowpass' ? nyquist : 0 };
+}
+
 /** Channel fader 0..1 → gain with a logarithmic-ish taper. */
 export function faderToGain(v: number): number {
   v = clamp(v, 0, 1);

@@ -388,3 +388,16 @@ describe('bars / phrases and stored grids', () => {
     expect(reanchorStored(g, 1.5, false, true)).toBeNull(); // less than a bar of silence
   });
 });
+
+describe('filter knob node settings (no clicks)', () => {
+  it('centre is a pass-through of the current type; switching sides starts the new type from its pass-through end', async () => {
+    const { filterNodeSetting } = await import('../src/audio/mixmath');
+    expect(filterNodeSetting(0.5, 'lowpass', 24000)).toEqual({ type: 'lowpass', frequency: 24000, q: 0.707 });
+    expect(filterNodeSetting(0.5, 'highpass', 24000)).toEqual({ type: 'highpass', frequency: 0, q: 0.707 });
+    const lp = filterNodeSetting(0.3, 'lowpass', 24000);
+    expect(lp.type).toBe('lowpass');
+    expect(lp.from).toBeUndefined(); // same type: just glide
+    expect(filterNodeSetting(0.7, 'lowpass', 24000)).toMatchObject({ type: 'highpass', from: 0 });
+    expect(filterNodeSetting(0.3, 'highpass', 24000)).toMatchObject({ type: 'lowpass', from: 24000 });
+  });
+});

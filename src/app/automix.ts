@@ -42,6 +42,8 @@ const START_AHEAD = 1;
 const MIN_LEAD = 0.06;
 /** Aggressive: the bass swap is scheduled this far (s) ahead on the audio clock, more than a long UI-thread stall */
 const SWAP_AHEAD = 1.5;
+/** the tick interval (s) */
+const TICK = 0.1;
 
 export class Automix {
   enabled = false;
@@ -104,7 +106,7 @@ export class Automix {
   }
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (on && this.timer === null) this.timer = window.setInterval(() => void this.tick(), 100);
+    if (on && this.timer === null) this.timer = window.setInterval(() => void this.tick(), TICK * 1000);
     if (!on && this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
@@ -270,8 +272,13 @@ export class Automix {
         if (eng.ctx.currentTime > tr.alignFrom + 2) tr.alignFrom = null;
       }
       // after the slam (scheduled on the audio clock) the fader stays on the incoming side
-      if (tr.slamAt !== null && eng.ctx.currentTime >= tr.slamAt) eng.setCrossfader(target);
-      else eng.setCrossfader(startX + (target - startX) * blendPosition(t, this.settings.style, tr.swapAt === null ? 'calm' : 'aggressive'));
+      const now = eng.ctx.currentTime;
+      if (tr.slamAt !== null && now >= tr.slamAt) eng.setCrossfader(target);
+      else if (tr.slamAt === null || now + TICK < tr.slamAt) {
+        // glide to where the blend will be at the next tick (no glide may run into the slam)
+        const next = (from.time + TICK * Math.abs(from.tempoFactor) - start) / Math.max(0.1, end - start);
+        eng.glideCrossfader(startX + (target - startX) * blendPosition(next, this.settings.style, tr.swapAt === null ? 'calm' : 'aggressive'), TICK);
+      }
       if (tr.swapAt !== null && !tr.swapped) {
         // Aggressive: swap on the planned downbeat (the incoming drop); a timer, as the 100 ms tick would land late
         // the EQ acts on what is heard: count to the swap in heard time (the key shifter delays a deck by up to ~40 ms)

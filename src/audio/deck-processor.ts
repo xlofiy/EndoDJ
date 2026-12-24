@@ -2,6 +2,7 @@
  * AudioWorklet processor for one deck. Thin message wrapper around PlayerCore.
  * Loaded with audioContext.audioWorklet.addModule(url).
  */
+import { PeakLimiter } from './limiter';
 import { PlayerCore } from './player-core';
 
 // Minimal typings for the AudioWorkletGlobalScope (not part of TS's DOM lib).
@@ -141,3 +142,22 @@ class DeckProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('endodj-deck', DeckProcessor);
+
+/** Master look-ahead limiter (`PeakLimiter`): stereo in → stereo out. */
+class LimiterProcessor extends AudioWorkletProcessor {
+  private lim = new PeakLimiter(sampleRate);
+
+  process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+    const inp = inputs[0];
+    const out = outputs[0];
+    if (!out?.length) return true;
+    // no input connected: silence (still runs the delay line out)
+    for (let c = 0; c < out.length; c++) {
+      if (inp?.[c]) out[c].set(inp[c]);
+      else out[c].fill(0);
+    }
+    this.lim.process(out[0], out.length > 1 ? out[1] : null, out[0].length);
+    return true;
+  }
+}
+registerProcessor('endodj-limiter', LimiterProcessor);
