@@ -190,7 +190,7 @@ void main() {
   vec2 sa = vec2(sin(uTime * 0.0654), cos(uTime * 0.0654));
   float s2 = 2.0 * sa.x * sa.y, c2 = sa.y * sa.y - sa.x * sa.x;
   vec2 yaw = ahSC(0.62 * sa.x);                                                         // left to right
-  vec2 pit = ahSC(0.05 + 0.27 * smoothstep(-0.3, 1.0, s2 * 0.62 + c2 * 0.78));        // level, then over the grid
+  vec2 pit = ahSC(-0.2 + 0.52 * smoothstep(-0.6, 1.0, s2 * 0.62 + c2 * 0.78));        // a low hero shot from just over the water, then over the grid
   float dist = 5.1 - 0.7 * (4.0 * sa.y * sa.y * sa.y - 3.0 * sa.y);                   // dolly on cos(3a)
   vec3 ta = vec3(0.0, -0.02, 0.0);
   vec3 ro = ta + dist * vec3(yaw.x * pit.y, pit.x, yaw.y * pit.y);
@@ -227,8 +227,12 @@ void main() {
     if (ok2 > 1.5) refl = ahShadeSide(rr, n2);
     else if (ok2 > 0.5) refl = ahFront(wo.xy + rr.xy * t2, rr, t2 + tw, false);
     col = mix(vec3(0.02, 0.30, 0.42), refl, fres);
+    col += vec3(1.0, 0.95, 0.8) * pow(max(dot(rr, sunDir()), 0.0), 60.0) * 0.6;   // sun glitter
     col = mix(col, vec3(0.75, 0.9, 0.98), smoothstep(-0.03, 0.0, rd.y) * 0.6);  // horizon haze
   }
+  col += vec3(1.0, 0.92, 0.75) * pow(max(dot(rd, sunDir()), 0.0), 8.0) * 0.12;     // soft sun bloom
+  col = max(col, 0.0);
+  { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; }
   gl_FragColor = vec4(col, 1.0);
 }
 ` };
