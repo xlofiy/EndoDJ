@@ -308,7 +308,7 @@ void main() {
       col = mix(col, cl.rgb, cl.a * 0.45 * smoothstep(4.0, 20.0, tc)); // thin from above: the islands stay readable through them
     }
   }
-  col *= 1.0 + 0.03 * uPulse;
+  col *= 1.0 + 0.03 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide (a raw uPulse flashed on the beat)
   col = max(col, 0.0);
   { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
   gl_FragColor = vec4(pow(col, vec3(0.92)), 1.0);

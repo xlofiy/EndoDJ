@@ -17,8 +17,8 @@ vec3 taSky(vec3 rd) {
   float e = clamp(rd.y, 0.0, 1.0);
   vec3 col = mix(vec3(0.17, 0.36, 0.70), vec3(0.62, 0.79, 0.95), smoothstep(0.55, 0.98, e));
   float s = max(dot(rd, taSun()), 0.0);
-  col += vec3(0.85, 0.92, 1.0) * pow(s, 40.0) * (0.5 + 0.4 * uBass);
-  col += vec3(1.0, 0.98, 0.92) * pow(s, 900.0) * 4.0;
+  col += vec3(0.85, 0.92, 1.0) * pow(s, 40.0) * 0.35; // steady: the sun never pulses
+  col += vec3(1.0, 0.98, 0.92) * pow(s, 900.0) * 0.8; // the lens flare below draws the hot core: 4x lit whole panes of the far wall to 255
   return col;
 }
 /* what glass reflects: low rays see the towers across the shaft, high rays see the sky */
@@ -114,11 +114,11 @@ void main() {
     float yC = (floor((p.y - TA_HOOP * 0.5) / TA_HOOP) + 1.0) * TA_HOOP;
     vec3 n = normalize(p - vec3(rr.x * TA_HR, yC, rr.y * TA_HR));
     vec3 r = reflect(rd, n);
-    vec3 env = r.y > 0.0 ? taEnv(r) * 1.2 : mix(vec3(0.45, 0.60, 0.80), vec3(0.22, 0.36, 0.58), -r.y);
+    vec3 env = r.y > 0.0 ? taEnv(r) * 1.05 : mix(vec3(0.45, 0.60, 0.80), vec3(0.22, 0.36, 0.58), -r.y);
     float fres = 0.6 + 0.4 * pow(1.0 - max(dot(-rd, n), 0.0), 3.0);
-    col = mix(vec3(0.85, 0.89, 0.95), env, fres) * (0.75 + 0.35 * smoothstep(-0.6, 0.6, n.y));
-    col += vec3(0.8, 0.95, 1.0) * pow(1.0 - abs(dot(rd, n)), 4.0) * 0.5; // glossy rim
-    col += vec3(1.0) * pow(max(dot(r, taSun()), 0.0), 80.0) * (1.5 + 2.0 * uHigh);
+    col = mix(vec3(0.85, 0.89, 0.95), env, fres) * (0.75 + 0.25 * smoothstep(-0.6, 0.6, n.y));
+    col += vec3(0.8, 0.95, 1.0) * pow(1.0 - abs(dot(rd, n)), 4.0) * 0.3; // glossy rim
+    col += vec3(1.0) * pow(max(dot(r, taSun()), 0.0), 80.0) * 0.6; // the sun's glint: steady (the whole inner rim faces it)
   } else if (tT < 1e8) {
     // glass curtain wall
     vec3 p = ro + rd * tT;
@@ -136,7 +136,7 @@ void main() {
     vec3 r = reflect(rd, np);
     float fres = 0.35 + 0.65 * pow(1.0 - max(dot(-rd, np), 0.0), 4.0);
     vec3 glass = mix(vec3(0.05, 0.09, 0.19), mix(vec3(0.17, 0.35, 0.62), vec3(0.08, 0.42, 0.50), step(0.7, tint)), 0.6);
-    col = mix(glass, taEnv(r) * (1.0 + 0.25 * uBass), fres);
+    col = mix(glass, taEnv(r) * 1.1, fres); // steady: reflections of the sun do not pump with the kick
     // mullions and floor plates
     float plate = smoothstep(0.80, 0.83, fract(fy)) * (1.0 - smoothstep(0.97, 0.995, fract(fy)));
     float mul = max(max(smoothstep(0.07, 0.0, f.x), smoothstep(0.93, 1.0, f.x)), max(smoothstep(0.05, 0.0, f.y), plate));
@@ -145,7 +145,7 @@ void main() {
     float lit = step(1.0 - 0.025 - 0.07 * uMid, hash(cell * 1.37 + vec2(floor(uTime * 3.0 + hp * 7.0), id)));
     col += vec3(0.45, 0.85, 1.0) * lit * (1.0 - mul) * (0.35 + 0.4 * uMid);
     float spark = step(0.985 - 0.02 * uHigh, hash(cell + floor(uTime * 8.0) + 3.3)) * uHigh;
-    col = mix(col, frame + spark * 1.5, mul * 0.85);
+    col = mix(col, frame + spark * 0.6, mul * 0.85);
     // aerial haze toward the sky
     col = mix(col, vec3(0.6, 0.77, 0.93), 1.0 - exp(-tT * 0.012));
   } else {
@@ -159,10 +159,10 @@ void main() {
   float r = length(dv), ang = atan(dv.y, dv.x);
   float spokes = pow(0.5 + 0.5 * cos(ang * 6.0 + 0.3), 18.0) + 0.7 * pow(0.5 + 0.5 * cos(ang * 5.0 + 1.9 + uTime * 0.05), 30.0);
   spokes += 0.35 * pow(0.5 + 0.5 * cos(ang * 17.0 + 0.7), 6.0);
-  float reach = 0.55 + 0.45 * uBass;
+  float reach = 0.7;
   float open = tHit > 1e8 ? 1.0 : 0.55;              // the flare is brightest in open sky
-  col += vec3(0.9, 0.95, 1.0) * spokes * exp(-r / reach * 2.6) * 0.55 * open; // steady: the sun never pulses
-  col += vec3(0.85, 0.92, 1.0) * exp(-r * r * 14.0) * (0.25 + 0.3 * uBass);
+  col += vec3(0.9, 0.95, 1.0) * spokes * exp(-r / reach * 2.6) * 0.42 * open; // steady: the sun never pulses
+  col += vec3(0.85, 0.92, 1.0) * exp(-r * r * 14.0) * 0.25;
   col += vec3(1.0) * smoothstep(0.05, 0.0, r) * 1.2;
   // a thin rainbow ring and three ghosts toward the frame centre
   col += hue2rgb(fract(r * 2.5 + 0.1)) * smoothstep(0.03, 0.0, abs(r - 0.42)) * 0.12;
@@ -174,6 +174,6 @@ void main() {
   }
 
   col *= 1.0 - 0.25 * dot(q, q);                    // vignette
-  gl_FragColor = vec4(pow(cfRoll(col), vec3(0.92)), 1.0);
+  gl_FragColor = vec4(cfRoll(pow(max(col, 0.0), vec3(0.92))), 1.0); // roll last: nothing lifts it back to 255
 }
 ` };

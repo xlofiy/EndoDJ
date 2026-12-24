@@ -50,7 +50,7 @@ void main() {
   float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
   float bar = (uBeat + ph) * 0.25;                     // a continuous beat clock: no jump on the beat
   float sweep = (floor(bar) + smoothstep(0.0, 0.6, fract(bar))) * 1.3; // each bar sweeps the streaks onward
-  float spin = t * 0.15 + uBass * 0.6 + uLevel * 0.3;
+  float spin = t * 0.15 + uBass * 0.15 + uLevel * 0.1; // small nudges: the streak angles multiply spin by their index, so a kick jumped the outer ones
   // every per-streak angle is linear in the streak index: step (cos, sin) pairs by rotation instead of calling trig
   float b0 = sweep * 0.8 + t * 0.12, g0 = sweep * 0.1 + 1.9;
   vec2 kA = vec2(0.87758, 0.47943), kB = vec2(0.92106, -0.38942), kC = vec2(cos(spin * 0.6), sin(spin * 0.6));

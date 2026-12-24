@@ -55,7 +55,7 @@ void main() {
   vec3 cpt = ro + rd * tc;
   float dmin = length(cpt);
   float h = b * b - dot(ro, ro) + R * R;
-  float coronaGain = 0.8 + 0.9 * uBass;
+  float coronaGain = 1.0; // steady: the eclipsed light never pulses (the shafts above reach further with the bass instead)
   if (h > 0.0) {
     float th = -b - sqrt(h);
     vec3 pos = ro + rd * th;
@@ -82,12 +82,12 @@ void main() {
     col += vec3(1.0) * pow(max(dot(rf, normalize(vec3(0.55, 0.75, 0.45))), 0.0), 300.0) * 1.5;
     // backlit crescent just inside the limb
     float limb = pow(1.0 - vn, 7.0);
-    col += vec3(0.85, 0.95, 1.0) * limb * pow(facing, 3.0) * 1.4 * coronaGain;
+    col += vec3(0.85, 0.95, 1.0) * limb * pow(facing, 3.0) * 1.1 * coronaGain;
     col += vec3(0.62, 0.9, 1.0) * pow(1.0 - vn, 3.0) * 0.12;
   } else if (tc > 0.0) {
     // corona outside the limb: thin and hot on the light side, a faint cyan halo all round
     float e = dmin - R;
-    col += vec3(0.95, 0.97, 1.0) * pow(facing, 3.0) * (exp(-e * 60.0) * 1.8 + exp(-e * 9.0) * 0.35) * coronaGain;
+    col += vec3(0.95, 0.97, 1.0) * pow(facing, 3.0) * (exp(-e * 60.0) * 1.4 + exp(-e * 9.0) * 0.35) * coronaGain;
     col += vec3(0.62, 0.9, 1.0) * exp(-e * 25.0) * 0.12;
   }
 

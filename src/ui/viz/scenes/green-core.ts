@@ -145,10 +145,11 @@ void main() {
     for (int s = 0; s < 16; s++) {
       vec3 ps = p + r1 * (dt * (float(s) + 0.5));
       float rr = dot(ps, ps);
-      core += ((1.2 + 1.6 * uBass) * exp(-rr * 9.0) + 0.04 / (rr * 9.0 + 0.05)) * dt;
+      core += (1.25 * exp(-rr * 9.0) + 0.04 / (rr * 9.0 + 0.05)) * dt;
     }
     fil *= 2.4;
-    vec3 plasma = vec3(0.49, 1.0, 0.23) * (core + fil) + vec3(0.94, 1.0, 0.88) * (core * core * 0.25 + fil * fil * 0.3);
+    vec3 plasma = vec3(0.49, 1.0, 0.23) * (core + fil) + vec3(0.94, 1.0, 0.88) * (core * core * 0.2 + fil * fil * 0.3);
+    plasma /= 1.0 + 0.6 * max(plasma.g - 0.7, 0.0); // a shoulder on the core only: glows wide, never a flat 255 blob
     col = glass * (0.72 - 0.3 * min(core, 1.0)) + plasma;
     // filaments strike the glass: steady white where they touch
     float strike = 0.0;
@@ -156,7 +157,7 @@ void main() {
     col += vec3(0.9, 1.0, 0.85) * strike * 0.4;
     vec3 rf = reflect(rd, n);
     col = mix(col, gcBg(rf, 0.5), fres * 0.85);
-    col += vec3(1.0) * pow(max(dot(rf, gcLight()), 0.0), 200.0) * 2.0;
+    col += vec3(1.0) * pow(max(dot(rf, gcLight()), 0.0), 200.0) * 1.3;
     col = mix(col, vec3(0.09, 0.44, 0.5), smoothstep(0.45, 0.95, 1.0 - dot(-rd, n)) * 0.35); // tinted glass edge
   }
   // front faces of the blades (outer sides): innermost first, outermost last

@@ -95,10 +95,11 @@ float cpShadow(vec3 ro) {
 }
 
 vec3 cpSky(vec3 ro, vec3 rd) {
-  vec3 col = clouds(ro, rd, aeroSky(rd));
   float s = max(dot(rd, sunDir()), 0.0);
+  // a crisp warm disc instead of the shared 5x one, which blew a wide flat patch out under the halo
+  vec3 col = clouds(ro, rd, aeroSky(rd, 0.0) + vec3(0.42, 0.2, 0.0) * smoothstep(0.9984, 0.9991, s));
   float ang = acos(min(s, 1.0));
-  col += vec3(1.0, 0.95, 0.85) * (pow(s, 10.0) * 0.08 + pow(s, 80.0) * 0.4) * 1.1; // big Bryce halo (steady: it is the sun)
+  col += vec3(1.0, 0.95, 0.85) * (pow(s, 10.0) * 0.06 + pow(s, 80.0) * 0.2) * 1.1; // big Bryce halo (steady: it is the sun)
   col += vec3(0.9, 0.95, 1.0) * exp(-pow((ang - 0.36) * 22.0, 2.0)) * 0.07; // faint 22-degree ring
   return col;
 }
@@ -218,7 +219,7 @@ void main() {
     vec2 dq = q - sp;
     col += vec3(1.0, 0.95, 0.85) * exp(-abs(dq.y) * 90.0) * exp(-abs(dq.x) * 3.0) * 0.25 * fade; // streak
   }
-  // a touch of over-saturation; highlights are allowed to clip
+  // a touch of over-saturation (cfRoll below keeps highlights off 255)
   float l = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(vec3(l), col, 1.15);
   col *= 1.0 + cpSw * 0.025;

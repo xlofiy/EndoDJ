@@ -33,13 +33,14 @@ float fbm(vec2 p) {
 float fbm3(vec2 p) { return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + vec2(1.7, 9.2)) + 0.125 * noise(p * 4.1209 + vec2(5.151, 27.876)); }
 vec3 sunDir() { return normalize(vec3(-0.4, 0.35 + 0.05 * sin(uTime * 0.05), 0.8)); }
 /* Frutiger Aero sky: deep blue zenith, cyan middle, pale horizon, warm sun (steady: a sun that pulses with the beat looks wrong) */
-vec3 aeroSky(vec3 rd) {
+vec3 aeroSky(vec3 rd, float disc) { // disc: sun disc gain (5 = white-hot; scenes with the sun in frame and their own flare use less)
   float y = max(rd.y, 0.0);
   vec3 col = mix(vec3(0.78, 0.93, 1.0), vec3(0.06, 0.38, 0.86), pow(y, 0.55));
   float s = max(dot(rd, sunDir()), 0.0);
-  col += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * 5.0 + pow(s, 14.0) * 0.35);
+  col += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * disc + pow(s, 14.0) * 0.35);
   return col;
 }
+vec3 aeroSky(vec3 rd) { return aeroSky(rd, 5.0); }
 /* soft cloud layer on a plane high above */
 vec3 clouds(vec3 ro, vec3 rd, vec3 col) {
   if (rd.y <= 0.01) return col;
@@ -364,7 +365,7 @@ void main() {
     // light through the thin crests: glassy aqua where a wave stands between the eye and the sun
     vec3 L = sunDir();
     water += vec3(0.1, 0.85, 0.7) * pow(max(dot(rd, L), 0.0), 3.0) * crest * crest * 0.6 * max(dot(n, -L) + 0.6, 0.0);
-    col = mix(water, clouds(p, r, aeroSky(r)), fres);
+    col = mix(water, clouds(p, r, aeroSky(r, 0.0)), fres); // the glints below are the sun's reflection: a 5x disc on top blew out
     // foam on the highest crests, streaked by the wind
     float foam = smoothstep(0.72, 0.95, crest + 0.3 * (noise(p.xz * vec2(0.9, 2.2) + uTime * 0.3) - 0.5));
     col = mix(col, vec3(0.92, 0.97, 1.0), foam * 0.7 * exp(-d * 0.02));

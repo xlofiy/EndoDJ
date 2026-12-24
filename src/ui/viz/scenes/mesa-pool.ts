@@ -149,7 +149,7 @@ void main() {
     tHit = tFloor;
   } else col = mpSky(rd);
   if (tHit < 1e8) col = mix(col, vec3(0.84, 0.88, 0.92), 1.0 - exp(-tHit * 0.0012)); // dry desert haze
-  col *= 1.0 + 0.03 * uPulse;
+  col *= 1.0 + 0.03 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide (a raw uPulse flashed on the beat)
   col += vec3(1.0, 0.85, 0.6) * 0.06 * clamp(dot(rd, mpSun()) * 2.0 - 1.0, 0.0, 1.0); // soft warm bloom toward the sun
   col = max(col, 0.0);
   { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft shoulder above 0.85: highlights roll off, no hard clip
