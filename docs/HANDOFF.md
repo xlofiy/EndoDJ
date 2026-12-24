@@ -245,8 +245,8 @@ FX → history → automix crossfade), with no console errors:
 
 ## ⚠️ Hardware verification checklist (needs the real DDJ-FLX2)
 Nothing below has been tested on the physical controller yet:
-1. **MIDI mapping** (`src/midi/ddj-flx2.ts`) — controls match the manual; numbers follow the Pioneer
-   family pattern. Run Controller → **Test controller**, fix mismatches in one click, then update
+1. **MIDI mapping** (`src/midi/ddj-flx2.ts`) — controls match the manual; numbers match the official
+   MIDI list. Run Controller → **Test controller**, fix mismatches in one click, then update
    `ddj-flx2.ts` from the report (or the exported mapping) so the defaults are right.
 2. **Tempo fader direction** — toggle "invert direction" in the Controller dialog if needed.
 3. **Jog wheel resolution** — `JOG_TICKS_PER_REV` in `src/audio/deck.ts` (720 assumed).
