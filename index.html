@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" data-theme="endo" data-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="EndoDJ — free, open source DJ software" />
+    <title>EndoDJ</title>
+    <link rel="icon" type="image/svg+xml" href="/orb.svg" />
+  </head>
+  <body>
+    <!-- Frutiger Aero sky: pure CSS, painted once (see style.css "sky") -->
+    <div id="sky" aria-hidden="true">
+      <div class="stars"></div>
+      <div class="sun"></div>
+      <div class="moon"></div>
+      <div class="cloud c1"></div>
+      <div class="cloud c2"></div>
+      <div class="cloud c3"></div>
+      <div class="bubble b1"></div>
+      <div class="bubble b2"></div>
+      <div class="bubble b3"></div>
+      <div class="hill"></div>
+    </div>
+
+    <div id="splash">
+      <div class="splash-box">
+        <div class="orb big" aria-hidden="true"></div>
+        <h1 class="wordmark">Endo<b>DJ</b></h1>
+        <p class="tagline">Free, open source DJ software for the DDJ-FLX2</p>
+        <button id="start-btn" class="big">Start EndoDJ</button>
+        <p class="hint">Works in Google Chrome, Microsoft Edge or the EndoDJ desktop app. Plug in your controller and allow MIDI access when asked.</p>
+        <p id="splash-error" class="error"></p>
+      </div>
+    </div>
+
+    <header id="topbar">
+      <div class="brand"><div class="orb" aria-hidden="true"></div><span class="wordmark">Endo<b>DJ</b></span></div>
+      <button id="midi-status" class="chip" title="Controller settings"><i class="dot"></i><span>No controller</span></button>
+      <button id="rec-btn" class="chip" title="Record your mix"><i class="rec-dot"></i>Rec</button>
+      <button id="viz-btn" class="chip" aria-pressed="false" title="Visuals: beat-synced 3D scenes that change with the music, also on a second monitor (V)">Visuals</button>
+      <button id="am-chip" class="chip on" hidden title="Automix is on — click to open the queue"></button>
+      <span id="rec-time" class="mono"></span>
+      <div class="spacer"></div>
+      <button id="update-btn" class="chip on" hidden title="A new version of EndoDJ has been downloaded">Restart to update</button>
+      <button id="layout-btn" class="chip" title="Switch between full decks and a compact layout with a bigger song list">Layout: Full</button>
+      <label class="inline master">Master <input id="master-level" type="range" min="0" max="1" step="0.001" value="0.8" /></label>
+      <canvas id="master-meter" class="meter-h"></canvas>
+      <button id="mode-btn" class="mode-switch" role="switch" aria-checked="false" aria-label="Night mode" title="Day / night">
+        <svg class="sun-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><g stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></g></svg>
+        <span class="knob"></span>
+        <svg class="moon-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+      </button>
+      <button id="settings-btn" class="chip">Settings</button>
+      <button id="help-btn" class="chip icon" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
+    </header>
+
+    <main id="main">
+      <section id="waveforms">
+        <canvas id="zoom-0" class="zoom"></canvas>
+        <canvas id="zoom-1" class="zoom"></canvas>
+      </section>
+
+      <section id="visuals" hidden aria-label="Visuals">
+        <canvas id="viz-a" role="img" aria-label="3D visuals moving with the music"></canvas>
+        <canvas id="viz-b" aria-hidden="true"></canvas>
+        <div class="viz-hud">
+          <div class="viz-top">
+            <button id="viz-prev" title="Previous style" aria-label="Previous style"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+            <select id="viz-mode" aria-label="Visual style"></select>
+            <button id="viz-next-style" title="Next style" aria-label="Next style"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+            <select id="viz-auto" aria-label="Change the scene automatically" title="Auto: move on to the next scene with each new song, or every 32 bars">
+              <option value="song">Change with each song</option>
+              <option value="bars">Change every 32 bars</option>
+              <option value="off">Keep this scene</option>
+            </select>
+            <button id="viz-scenes" title="Choose the scenes the auto-change and the arrows play">Scenes…</button>
+            <label class="viz-opt" title="Softer motion, no flashing (photosensitivity)"><input id="viz-calm" type="checkbox" /> Calm</label>
+            <label class="viz-opt" title="Show decks, Automix and the queue on the visuals"><input id="viz-info-on" type="checkbox" /> Info</label>
+            <span class="viz-sep"></span>
+            <label id="viz-screen-label" class="viz-opt" for="viz-screen">Screen</label>
+            <select id="viz-screen" title="The monitor the visuals open on"></select>
+            <button id="viz-output" title="Play the visuals fullscreen on the chosen monitor — EndoDJ keeps running here">Show on screen</button>
+            <span class="viz-grow"></span>
+            <button id="viz-big" aria-pressed="false" title="Fill this window (Esc to go back) — Automix keeps mixing">Expand</button>
+            <button id="viz-close" title="Close the visuals (V)" aria-label="Close the visuals"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+          </div>
+          <div class="viz-info">
+            <div class="viz-decks"></div>
+            <div class="viz-next"></div>
+            <ol class="viz-queue" aria-label="Up next in the Automix queue"></ol>
+            <button id="viz-open-queue" title="Open the Automix queue to edit it">Edit queue</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="console">
+        <div class="deck" id="deck-0"></div>
+        <div id="mixer"></div>
+        <div class="deck" id="deck-1"></div>
+      </section>
+
+      <div id="splitter" title="Drag to resize the song list" role="separator" aria-orientation="horizontal"></div>
+
+      <section id="library">
+        <aside id="lib-sidebar"></aside>
+        <div id="lib-main">
+          <div id="lib-toolbar">
+            <input id="lib-search" type="search" aria-label="Search the library" placeholder="Search title, artist, BPM…" />
+            <span id="lib-filter" class="lib-filter">
+              <label title="BPM range (leave empty for no limit)">BPM <input id="f-bpm-min" aria-label="BPM minimum" type="number" min="40" max="300" step="1" placeholder="min" /> –
+                <input id="f-bpm-max" aria-label="BPM maximum" type="number" min="40" max="300" step="1" placeholder="max" /></label>
+              <label title="Also match half / double time (87 BPM counts as 174)"><input id="f-hd" type="checkbox" checked /> ½×</label>
+              <select id="f-key" title="Key filter"></select>
+              <button id="f-like-0" title="Tracks that mix with deck A: BPM within ±6 % and a key that fits">≈A</button>
+              <button id="f-like-1" title="Tracks that mix with deck B: BPM within ±6 % and a key that fits">≈B</button>
+              <button id="f-clear" title="Clear the filters" hidden>✕</button>
+            </span>
+            <button id="add-folder-btn">Add folder</button>
+            <button id="add-files-btn">Add files</button>
+            <input id="file-input" type="file" accept="audio/*" multiple hidden />
+            <span id="lib-export"></span>
+            <span id="lib-status" class="muted"></span>
+          </div>
+          <div id="lib-subbar" hidden></div>
+          <div id="lib-table-wrap">
+            <table id="lib-table">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+            <div id="lib-empty" class="muted"></div>
+          </div>
+          <div id="looplab" hidden></div>
+          <div id="spotify" hidden></div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="controller-dlg">
+      <h2>Controller</h2>
+      <div id="controller-body"></div>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <dialog id="settings-dlg" class="wide">
+      <h2>Settings</h2>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="general">General</button>
+        <button role="tab" data-tab="audio">Audio</button>
+        <button role="tab" data-tab="guides">Guides</button>
+      </nav>
+      <div id="settings-body"></div>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <dialog id="viz-scenes-dlg">
+      <h2>Scenes in the cycle</h2>
+      <p class="muted">The auto-change and the ◀ ▶ arrows play only the ticked scenes. The menu still offers every scene.</p>
+      <div id="viz-scenes-list"></div>
+      <form method="dialog"><button type="button" id="viz-scenes-all">Tick all</button> <button>Close</button></form>
+    </dialog>
+
+    <dialog id="help-dlg">
+      <h2>Keyboard shortcuts</h2>
+      <div id="help-body"></div>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <div id="toast"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
