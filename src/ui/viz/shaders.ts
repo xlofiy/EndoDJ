@@ -380,11 +380,10 @@ float map(vec3 p, out vec2 cell) {
   vec3 q = p;
   q.xz = mod(p.xz, 6.0) - 3.0;
   float k = hash(cell);
+  if (k < 0.35) { vec2 e = 3.0 - abs(q.xz); return min(e.x, e.y) + 1.2; } // an empty cell: open water (no crystal reaches 1.2 into it)
   q.y -= 2.5 + sin(uTime * 0.6 + k * 6.28) * 0.6 + crSw * 0.15 * k;
   float band = k < 0.33 ? uBass : (k < 0.66 ? uMid : uHigh);
   float s = 0.9 + band * 0.7;
-  float rr = length(q);
-  if (false && rr > s + 0.6) return rr - s; // outside the bounding sphere (rotation keeps the length): no rotations needed
   q.xz = rot(uTime * (0.3 + k * 0.5)) * q.xz;
   q.xy = rot(0.5 + k) * q.xy;
   return octa(q, s);
@@ -393,16 +392,16 @@ void main() {
   vec2 q = uv();
   crSw = 0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0));
   // glide above the crystals (their tops reach y ~4.7), never through them
-  vec3 ro = vec3(uTime * 1.2, 7.5 + sin(uTime * 0.2) * 0.6, uTime * 0.8);
-  vec3 rd = lookAt(ro, ro + vec3(4.0, -3.2, 6.0)) * normalize(vec3(q, 1.5));
+  vec3 ro = vec3(uTime * 1.2, 6.3 + sin(uTime * 0.2) * 0.4, uTime * 0.8);
+  vec3 rd = lookAt(ro, ro + vec3(4.0, -1.5, 6.0)) * normalize(vec3(q, 1.25)); // a long view to the horizon over the crystal field
   vec3 col = vec3(0.0);
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   // the crystals fill the slab y 0.2-5: march only inside it (none above the camera)
   float d = rd.y < 0.0 ? (ro.y - 5.0) / -rd.y : 1e9;
   vec2 cell;
   bool hit = false;
-  for (int i = 0; i < 44; i++) {
-    if (d > 60.0 || d > tW) break;
+  for (int i = 0; i < 48; i++) {
+    if (d > 70.0 || d > tW) break;
     float h = map(ro + rd * d, cell);
     if (h < 0.002 * (1.0 + d * 0.1)) { hit = true; break; }
     d += h * 0.75;
@@ -414,14 +413,35 @@ void main() {
     vec3 r = reflect(rd, n);
     float fres = 0.3 + 0.7 * pow(1.0 - abs(dot(rd, n)), 3.0);
     vec3 tint = hue2rgb(uHue + hash(cell) * 0.25);
-    col = mix(tint * 0.6, aeroSky(r), fres) + pow(max(dot(r, sunDir()), 0.0), 50.0) * 1.5;
+    vec3 thru = aeroSky(refract(rd, n, 0.67)) * tint; // the sky bent through the crystal, tinted
+    col = mix(mix(tint * 0.5, thru, 0.45), aeroSky(r), fres) + pow(max(dot(r, sunDir()), 0.0), 50.0) * 1.5;
     col += tint * pow(1.0 - abs(dot(rd, n)), 4.0) * 0.3; // glowing facet edges
+    col += tint * smoothstep(0.2, -0.6, n.y) * 0.35; // light gathered in the lower facets, as in cut glass
+    col *= 0.85 + 0.25 * max(dot(n, sunDir()), 0.0);
     col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-d * 0.02));
   } else if (tW < 1e8) {
-    vec3 r = reflect(rd, vec3(0.0, 1.0, 0.0));
+    vec3 pw = ro + rd * tW;
+    vec2 wv = pw.xz * 0.5 + vec2(uTime * 0.2, uTime * 0.13);
+    vec3 wn = normalize(vec3((noise(wv) - 0.5) * 0.06, 1.0, (noise(wv + 4.3) - 0.5) * 0.06));
+    vec3 r = reflect(rd, wn);
     float fres = 0.15 + 0.85 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-    col = mix(vec3(0.0, 0.2, 0.3), aeroSky(r), fres) + vec3(1.0, 0.95, 0.85) * pow(max(dot(r, sunDir()), 0.0), 300.0) * 2.0;
-    col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-tW * 0.015));
+    vec3 env = clouds(pw, r, aeroSky(r));
+    // the crystals mirrored: a short march of the reflected ray through the slab (coarse, but it is rippled anyway)
+    float dr = 0.3;
+    vec2 rc;
+    for (int i = 0; i < 14; i++) {
+      vec3 pr = pw + r * dr;
+      if (pr.y > 5.0) break;
+      float h = map(pr, rc);
+      if (h < 0.08) { env = mix(hue2rgb(uHue + hash(rc) * 0.25) * 0.9, env, 0.4); break; }
+      dr += h;
+    }
+    col = mix(vec3(0.0, 0.2, 0.3), env, fres) + vec3(1.0, 0.95, 0.85) * pow(max(dot(r, sunDir()), 0.0), 300.0) * 2.0;
+    // each crystal throws a soft pool of its colour on the water below it
+    vec2 cl = floor(pw.xz / 6.0);
+    float pool = exp(-dot(mod(pw.xz, 6.0) - 3.0, mod(pw.xz, 6.0) - 3.0) * 0.5);
+    col += hue2rgb(uHue + hash(cl) * 0.25) * pool * 0.3;
+    col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-tW * 0.012));
   } else col = clouds(ro, rd, aeroSky(rd));
   col = max(col, 0.0);
   { vec3 o = max(col - 0.85, 0.0); col += o / (1.0 + 6.0 * o) - o; } // soft highlight shoulder: no blown-out white
