@@ -23,7 +23,7 @@ describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
   it('pulls only wildly loud bundled one-shots down to the loudness target', () => {
     const tone = (amp: number) => Float32Array.from({ length: SR }, (_, i) => amp * Math.sin(i * 0.05));
     expect(bundledSfxGain([tone(0.1)], SR)).toBe(1); // about -23 dB: quiet files are left alone
-    expect(bundledSfxGain([tone(0.2)], SR)).toBe(1); // about -17 dB: inside the band
+    expect(bundledSfxGain([tone(0.4)], SR)).toBe(1); // about -11 dB: a little loud, left alone
     const loud = tone(0.9); // about -4 dB
     const g = bundledSfxGain([loud], SR);
     expect(loudnessDb([loud.map((v) => v * g)], SR)).toBeCloseTo(SFX_LOUDNESS_DB, 1);

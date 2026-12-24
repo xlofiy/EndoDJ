@@ -2535,12 +2535,12 @@ export function masterBus(c: Canvas, def: Pick<LoopDef, 'bpm' | 'kind'>): void {
 }
 
 /**
- * Bundled one-shot recordings keep their encoded level; this only pulls down the wildly loud ones
- * (more than 3 dB over SFX_LOUDNESS_DB) to the target after decoding. Cut-only, so it can never clip.
+ * Bundled one-shot recordings keep their encoded level; this only pulls the wildly loud ones (more than
+ * 6 dB over SFX_LOUDNESS_DB: Power Up, Foghorn) down to the target after decoding. Cut-only, so it never clips.
  */
 export function bundledSfxGain(channels: Float32Array[], sampleRate: number): number {
   const lu = loudnessDb(channels, sampleRate);
-  return lu === null || lu <= SFX_LOUDNESS_DB + 3 ? 1 : Math.pow(10, (SFX_LOUDNESS_DB - lu) / 20);
+  return lu === null || lu <= SFX_LOUDNESS_DB + 6 ? 1 : Math.pow(10, (SFX_LOUDNESS_DB - lu) / 20);
 }
 
 /** Render a synthesised loop to stereo channels. Beat loops wrap their tails so they repeat seamlessly. */
