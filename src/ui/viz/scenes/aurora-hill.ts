@@ -11,7 +11,7 @@ vec3 ahAurora(vec3 ro, vec3 rd, int n) {
   vec3 acc = vec3(0.0);
   if (rd.y <= 0.0) return acc;
   float sway = 0.6 + 0.9 * uBass;
-  float jit = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))); // fine ordered dither
+  float jit = hash(gl_FragCoord.xy * 0.731); // white-noise dither: an ordered one showed as diagonal hatching
   float fn = float(n);
   // sheet i sits at height 16 + 30 f, f = (i + jit) / n: its hit point moves linearly with i, so the four
   // curtain sines advance by a fixed angle per sheet: turn unit vectors instead of calling sin() per sheet
@@ -58,14 +58,21 @@ vec3 ahSky(vec3 ro, vec3 rd, int n) {
     float tw = 0.55 + 0.45 * sin(uTime * (2.0 + 6.0 * hash(si + 1.3)) + s * 40.0);
     col += vec3(0.85, 0.93, 1.0) * smoothstep(0.12, 0.0, d) * tw * (0.7 + 0.3 * uHigh) * smoothstep(0.02, 0.2, y);
   }
+  // a thin crescent moon low on the left, with a soft halo (steady)
+  vec3 md = normalize(vec3(-0.55, 0.22, 0.8));
+  float m = dot(rd, md);
+  float disc = smoothstep(0.99955, 0.99975, m);
+  float bite = smoothstep(0.99955, 0.99975, dot(rd, normalize(md + vec3(0.012, 0.006, 0.0))));
+  col += vec3(1.0, 0.97, 0.88) * disc * (1.0 - bite) * 0.9 + vec3(0.4, 0.55, 0.8) * pow(max(m, 0.0), 300.0) * 0.25;
   return col + ahAurora(ro, rd, n);
 }
 void main() {
   vec2 q = uv();
   float t = uTime * 0.05;
-  vec3 ro = vec3(sin(t) * 6.0, 3.0 + sin(t * 1.7) * 0.3, cos(t * 0.7) * 4.0 - 4.0);
-  vec3 ta = vec3(sin(t * 0.8) * 4.0 - 3.0, 10.0, 50.0);
-  vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.3));
+  // low over the lake, well back from the hills: a wide mirror below, the aurora filling the sky above
+  vec3 ro = vec3(sin(t) * 6.0, 1.3 + sin(t * 1.7) * 0.2, cos(t * 0.7) * 4.0 - 16.0);
+  vec3 ta = vec3(sin(t * 0.8) * 4.0 - 3.0, 9.5, 50.0);
+  vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.15));
   vec3 col;
   float tW = rd.y < 0.0 ? -ro.y / rd.y : 1e9;
   float d = 0.5;
@@ -87,23 +94,24 @@ void main() {
     vec3 n = normalize(vec3(ahGround(p.xz - vec2(e, 0.0)) - ahGround(p.xz + vec2(e, 0.0)), 2.0 * e, ahGround(p.xz - vec2(0.0, e)) - ahGround(p.xz + vec2(0.0, e))));
     vec3 glow = vec3(0.25, 0.85, 0.6) * (0.65 + 0.2 * uBass);
     float grass = noise(p.xz * 1.5) * 0.5 + noise(p.xz * 6.0) * 0.25;
-    vec3 base = mix(vec3(0.01, 0.07, 0.03), vec3(0.13, 0.48, 0.16), smoothstep(-0.5, 9.0, p.y) + grass * 0.25);
+    vec3 base = mix(vec3(0.005, 0.035, 0.03), vec3(0.06, 0.3, 0.14), smoothstep(-0.5, 9.0, p.y) + grass * 0.25); // night: darker, the aurora does the lighting
     vec3 L = normalize(vec3(0.0, 0.8, 1.0)); // the aurora is ahead and above
     col = base * (0.25 + 0.75 * max(dot(n, L), 0.0)) * (0.7 + 0.5 * glow);
     float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
-    col += glow * rim * 0.3 * max(dot(n, L), 0.0); // aurora light sliding over the crest
+    col += glow * rim * 0.55 * smoothstep(-0.2, 0.6, dot(n, L)); // aurora light sliding over the crest
     col += glow * 0.12 * pow(max(dot(reflect(rd, n), L), 0.0), 6.0); // soft sheen on the smooth slope
-    col = mix(col, vec3(0.05, 0.18, 0.3), 1.0 - exp(-d * 0.008));
+    col = mix(col, vec3(0.03, 0.1, 0.17), 1.0 - exp(-d * 0.005));
   } else if (tW < 1e8) {
     vec3 p = ro + rd * tW;
     vec2 w = p.xz * 0.4 + uTime * 0.15;
     vec3 n = normalize(vec3((noise(w) - 0.5) * 0.04, 1.0, (noise(w + 5.0) - 0.5) * 0.04));
     vec3 r = reflect(rd, n);
     float fres = 0.25 + 0.75 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-    col = mix(vec3(0.0, 0.04, 0.08), ahSky(p, r, 8), fres);
+    col = mix(vec3(0.0, 0.04, 0.08), ahSky(p, r, 10), fres);
     col = mix(col, vec3(0.05, 0.18, 0.3), 1.0 - exp(-tW * 0.008));
+    col += vec3(0.2, 0.55, 0.5) * 0.12 * exp(-abs(rd.y) * 40.0); // mist lying on the far water
   } else {
-    col = ahSky(ro, rd, 16);
+    col = ahSky(ro, rd, 20);
   }
   col *= 1.0 + 0.02 * (0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0))); // a slow swell, half a beat wide
   col = 1.0 - exp(-col * 1.4);
