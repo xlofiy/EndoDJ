@@ -13,7 +13,7 @@ vec3 hgTilt(vec3 p, mat2 m1, mat2 m2, mat2 m3) {
 }
 /* soft blue room, brighter towards the light in the middle */
 vec3 hgBack(vec3 rd) {
-  vec3 col = mix(vec3(0.04, 0.2, 0.48), vec3(0.11, 0.37, 0.69), smoothstep(-0.6, 0.6, rd.y));
+  vec3 col = mix(vec3(0.03, 0.17, 0.45), vec3(0.12, 0.42, 0.78), smoothstep(-0.6, 0.6, rd.y));
   col += vec3(0.3, 0.6, 0.9) * pow(max(rd.y, 0.0), 3.0) * 0.4;
   return col;
 }
@@ -31,8 +31,21 @@ void main() {
   vec3 cc = icam * -ro;
   vec2 cq = cc.xy / cc.z * FL;
   float cd = length(q - cq);
-  vec3 col = mix(hgBack(rd), vec3(0.06, 0.2, 0.45), smoothstep(0.4, 1.2, length(q))); // vignette
-  col += vec3(0.55, 0.85, 1.0) * (0.25 / (1.0 + cd * cd * 40.0) + 0.5 * exp(-cd * cd * 600.0)) * (0.8 + 0.8 * uBass); // steady: no beat on a light
+  vec3 col = mix(hgBack(rd), vec3(0.03, 0.12, 0.32), smoothstep(0.3, 1.2, length(q))); // vignette
+  col += vec3(0.55, 0.85, 1.0) * (0.35 / (1.0 + cd * cd * 30.0) + 0.5 * exp(-cd * cd * 600.0)); // steady: no beat or bass on a light
+  // soft rays fanning out from the glow, turning slowly
+  vec2 cv = q - cq;
+  float ang = atan(cv.y, cv.x);
+  float fan = 0.5 + 0.5 * sin(ang * 7.0 + t * 0.05) * sin(ang * 3.0 - t * 0.03);
+  col += vec3(0.35, 0.65, 1.0) * fan * fan * 0.16 / (1.0 + cd * 3.0) * smoothstep(0.02, 0.2, cd);
+  // bokeh: out-of-focus glass beads drifting at different depths
+  for (int k = 0; k < 6; k++) {
+    float fk = float(k);
+    vec2 bp = vec2(fract(fk * 0.618 + t * (0.004 + 0.002 * fk)) * 2.2 - 1.1, fract(fk * 0.382 + 0.2) - 0.5 + 0.06 * sin(t * 0.13 + fk));
+    float br = 0.04 + 0.07 * fract(fk * 0.73);
+    float dd = length(q - bp);
+    col += vec3(0.45, 0.8, 1.0) * smoothstep(br, br - 0.01, dd) * (0.05 + 0.06 * smoothstep(br * 0.6, br, dd)) * (0.8 + 0.4 * uHigh);
+  }
   // light streaks: 3D curves projected to the screen; banded ribbons with a soft halo
   float ph = max(-log(max(uPulse, 0.002)) / 5.0, 0.0); // no upper clamp: Calm's x0.3 pulse only shifts it, still continuous
   float bar = (uBeat + ph) * 0.25;                     // a continuous beat clock: no jump on the beat
@@ -118,8 +131,8 @@ void main() {
     float core = exp(-best * best / (w * w) * 60.0) * 0.8 + smoothstep(0.9, 1.0, abs(u)) * smoothstep(1.1, 1.0, abs(u)) * 0.6; // bright centre line and rims
     vec3 tint = mix(vec3(0.31, 0.64, 0.88), vec3(0.66, 0.85, 0.94), 0.5 + 0.5 * kT.y);
     if (i == 2) tint = vec3(0.35, 0.85, 0.75); // one aqua streak
-    float bright = ends * (0.7 + 0.4 * uBass) * clamp(7.0 / bz, 0.4, 1.4);
-    col += tint * (body * 0.45 + core * 0.55) * bright + vec3(0.3, 0.6, 1.0) * exp(-best / w * 1.5) * 0.12 * bright;
+    float bright = ends * (0.95 + 0.3 * uBass) * clamp(7.0 / bz, 0.4, 1.4);
+    col += tint * (body * 0.45 + core * 0.55) * bright + vec3(0.3, 0.6, 1.0) * exp(-best / w * 1.2) * 0.2 * bright;
   }
   // floating glass panels catching highlights
   for (int k = 0; k < 3; k++) {
@@ -147,7 +160,7 @@ void main() {
     float edge = smoothstep(-0.04, 0.0, sd);
     col = mix(col * vec3(0.8, 0.92, 1.0), glass, 0.18 + 0.5 * fres) + vec3(0.75, 0.92, 1.0) * edge * 0.5;
   }
-  col = 1.0 - exp(-col * 1.3);
+  col = 1.0 - exp(-col * 1.55);
   gl_FragColor = vec4(col, 1.0);
 }
 ` };
