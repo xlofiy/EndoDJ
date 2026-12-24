@@ -106,7 +106,7 @@ export class Automix {
   }
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (on && this.timer === null) this.timer = window.setInterval(() => void this.tick(), TICK * 1000);
+    if (on && this.timer === null) this.timer = window.setInterval(() => this.safeTick(), TICK * 1000);
     if (!on && this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
@@ -114,8 +114,13 @@ export class Automix {
       this.plan = null;
       this.stopLayer();
     }
-    if (on) void this.tick();
+    if (on) this.safeTick();
     this.onChange?.();
+  }
+
+  /** a failing tick (e.g. storage errors) must not become an unhandled rejection every 100 ms */
+  private safeTick(): void {
+    this.tick().catch((e: unknown) => console.error('Automix:', e));
   }
 
   /**
@@ -181,7 +186,15 @@ export class Automix {
           layer = id.slice(LOOP_PREFIX.length);
           continue;
         }
-        if (await this.app.loadTrack(deck.index, id)) {
+        let ok: boolean;
+        try {
+          ok = await this.app.loadTrack(deck.index, id);
+        } catch (e) {
+          // not a bad file (those return false): stop here rather than run through the whole queue
+          this.app.toast(`Automix: could not load the next track: ${(e as Error).message}`, true);
+          return false;
+        }
+        if (ok) {
           this.cued[deck.index] = id;
           // cue on the downbeat where the music starts (a hand-edited grid's first beat may be bars before it; never off its downbeats)
           if (deck.grid) deck.seek(deck.waveform ? anchorBars(deck.grid, firstSound(deck.waveform)).firstBeat : deck.grid.firstBeat);
@@ -348,6 +361,16 @@ export class Automix {
       this.cued[to.index] = null;
       const q = this.app.library.playlist(AUTOMIX_ID);
       if (q && isLastTaken(q.trackIds, q.cursor ?? 0, cued)) await this.app.library.setCursor(AUTOMIX_ID, (q.cursor ?? 0) - 1);
+    } else if (cued && to.track?.id === cued && !to.playing && to.time < to.duration - 1) {
+      // the DJ removed the cued track from the queue (or the library), or moved it later: cue what is next instead
+      const q = this.app.library.playlist(AUTOMIX_ID);
+      if (q && !isLastTaken(q.trackIds, q.cursor ?? 0, cued)) {
+        this.cued[to.index] = null;
+        this.plan = null;
+        this.planKey = '';
+        if (!(this.queueLength() > 0 && (await this.loadNext(to)))) to.unload();
+        return;
+      }
     }
     if (!to.loaded || to.time >= to.duration - 1) {
       this.plan = null;
