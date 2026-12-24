@@ -199,6 +199,22 @@ FX → history → automix crossfade), with no console errors:
   Dm, Water Drop Rhythm 100 Eb, Bubbly Hyper Arp 155 Bb. Tests: seamless wrap, Aero RMS band (-17…-9 dB), every song
   tempo 80–175 has an Aero drum loop within 15 % via `syncTempo`; renders cached per loop (loops suite 52 s → 29 s).
   Not checked by ear. Automix layers (`startLayer`) still use raw `playbackRate` (no half/double time, no key shift).
+- **Loop Lab set 4** (all synthesised): 20 loops, one drum + one tonal per genre — Tech House Groove 125, Future Rave
+  Lead 126 Fm, Bleep & Bass 135 Em, Hardcore Rave Drums 145, Hard Techno Groove 145, Dub Techno Chords 126 Cm, Eurobeat
+  Disco Drums 160, Eurobeat Octave Lead 156 Bm, Glossy 2-Step 132, Marimba Groove 112 C, Hardstyle Groove 150, Anthem
+  Chords 150 Gm, Jersey Club Pluck 140 Gm, Jersey Sliding 808 140 Fm, Electro House Drums 130, Crunkcore Trance Lead
+  140 C#m, Ragga Jungle Break 170, Chiptune Shred 180 Am, Digicore Drums 150, Nightcore Supersaw 165 E. `dsp.ts` gained
+  `reverb` (Freeverb-style), `echo` (ping-pong) and `varispeed` (cubic playhead); all wrap the seam on loops.
+  `wetPart()` in the catalogue puts reverb on one part only. Lessons: reverb on an off-beat lead, a dotted-8th echo
+  or a 3-3-2 riff can pull auto-BPM off the kick (fix: dry the part or lift the kick); a distorted kick is a bass note,
+  tune it to the key (Anthem Chords read as Am until the kick moved from 55 to 49 Hz). FX rebuilt in place (same ids):
+  Air Horn (3 blasts, formant, room), Riser 4 / 8 bars @ 128 (7.5 / 15 s; noise + rising saw + flutter), Downlifter,
+  Impact, Sub Drop, Reverse Cymbal (with its room); Tape Stop / Rewind / new Backspin play a 2-bar phrase through
+  `varispeed` (phrase kept under ~5 kHz so 3.5x does not alias). Lifted buried leads (Big Room, Euphoric, Eurobeat
+  Brass, Trance Gate), builds got a rising saw bed, hats/cymbals low-passed (tops centroid 14 → 9 kHz), last naive
+  oscillators replaced by PolyBLEP. Tests: PolyBLEP alias ≥ 10 dB under naive, varispeed, FX shapes (3 horn blasts,
+  riser brighter/louder, tape stop/backspin slow to silence), per-genre BPM ranges, drums + keyed tonal per genre.
+  Aero beat-loop cap 18 → 20. Not checked by ear; one-shot loudness still spans ~-19 to -3 dB RMS (peak-normalised).
 
 ## Spotify import (metadata only)
 - **What:** Library → **Spotify** lists the user's playlists (`GET /me/playlists`, 50 per page) and searches songs

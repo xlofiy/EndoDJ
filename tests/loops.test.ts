@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import notices from '../docs/THIRD_PARTY.md?raw';
 
 const shippedFiles = Object.keys(import.meta.glob('../public/loops/*.ogg')).map((p) => p.split('/').pop());
-import { truePeak } from '../src/loops/dsp';
+import { Canvas, echo, reverb, saw, sawBL, square, squareBL, truePeak, varispeed } from '../src/loops/dsp';
 import { detectBeatGrid } from '../src/audio/bpm';
 import { camelot, detectKey, parseKey } from '../src/audio/key';
 import { syncTempo } from '../src/audio/mixmath';
@@ -106,10 +106,10 @@ describe('Aero drum loops', () => {
       expect(best, `${song} BPM`).toBeLessThan(Math.log(1.15));
     }
   });
-  it('has 12 to 18 beat loops, tonal ones labelled with a key', () => {
+  it('has 12 to 20 beat loops, tonal ones labelled with a key', () => {
     const aero = LOOPS.filter((l) => l.genre === 'Aero' && l.bpm > 0);
     expect(aero.length).toBeGreaterThanOrEqual(12);
-    expect(aero.length).toBeLessThanOrEqual(18);
+    expect(aero.length).toBeLessThanOrEqual(20);
     for (const l of aero) expect(Boolean(l.key), l.id).toBe(l.kind !== 'drums'); // drums key-neutral, tonal loops keyed
   });
 });
@@ -149,4 +149,160 @@ describe('withNameHint', () => {
     // a name that disagrees with the audio is ignored
     expect(withNameHint(126, 'wrong 140bpm.wav')).toBe(126);
   });
+});
+
+describe('band-limited oscillators', () => {
+  // 3100 Hz at 48 kHz over exactly 1 s: harmonics land on whole bins, aliases between them
+  const sr = 48000;
+  const f = 3100;
+  function inharmonic(osc: (phase: number, dt: number) => number): number {
+    const x = new Float64Array(sr);
+    for (let i = 0; i < sr; i++) x[i] = osc((i * f) / sr, f / sr);
+    let total = 0;
+    for (const v of x) total += v * v;
+    let harm = 0;
+    for (let k = f; k < sr / 2; k += f) {
+      let re = 0;
+      let im = 0;
+      for (let i = 0; i < sr; i++) {
+        re += x[i] * Math.cos((2 * Math.PI * k * i) / sr);
+        im -= x[i] * Math.sin((2 * Math.PI * k * i) / sr);
+      }
+      harm += (2 * (re * re + im * im)) / sr;
+    }
+    return 1 - harm / total;
+  }
+  it('PolyBLEP saw / pulse alias at least 10 dB less than the naive waves', () => {
+    const naiveSaw = inharmonic((p) => saw(p));
+    const blSaw = inharmonic(sawBL);
+    expect(blSaw).toBeLessThan(naiveSaw / 10);
+    const naiveSq = inharmonic((p) => square(p));
+    const blSq = inharmonic((p, dt) => squareBL(p, dt));
+    expect(blSq).toBeLessThan(naiveSq / 10);
+  });
+});
+
+describe('varispeed', () => {
+  const src = Float32Array.from({ length: 100 }, (_, i) => Math.sin(i / 7));
+  it('copies at rate 1, reverses at rate -1, stretches at rate 0.5', () => {
+    const out = new Float32Array(50);
+    varispeed(src, out, () => 1, 10);
+    for (let i = 0; i < 50; i++) expect(out[i]).toBeCloseTo(src[10 + i], 6);
+    varispeed(src, out, () => -1, 80);
+    for (let i = 0; i < 50; i++) expect(out[i]).toBeCloseTo(src[80 - i], 6);
+    varispeed(src, out, () => 0.5, 0);
+    for (let i = 0; i < 50; i += 2) expect(out[i]).toBeCloseTo(src[i / 2], 6);
+    expect(out[3]).toBeCloseTo(Math.sin(1.5 / 7), 3); // interpolated between samples
+  });
+  it('reads silence outside the source', () => {
+    const out = new Float32Array(10);
+    varispeed(src, out, () => -1, 3);
+    expect(out[9]).toBe(0);
+  });
+});
+
+/** 10 ms RMS frames and a brightness proxy (RMS of the first difference over RMS, rises with spectral centroid). */
+function frames(x: Float32Array, sr: number): { rms: number[]; bright: (a: number, b: number) => number } {
+  const hop = Math.round(sr * 0.01);
+  const rms: number[] = [];
+  for (let i = 0; i + hop <= x.length; i += hop) {
+    let e = 0;
+    for (let k = i; k < i + hop; k++) e += x[k] * x[k];
+    rms.push(Math.sqrt(e / hop));
+  }
+  const bright = (a: number, b: number): number => {
+    let d = 0;
+    let e = 0;
+    for (let i = Math.max(1, Math.round(a * sr)); i < Math.round(b * sr); i++) {
+      d += (x[i] - x[i - 1]) ** 2;
+      e += x[i] * x[i];
+    }
+    return Math.sqrt(d / (e || 1e-12));
+  };
+  return { rms, bright };
+}
+
+describe('DJ one-shots (FX)', { timeout: 30_000 }, () => {
+  const fx = (id: string) => {
+    const def = LOOPS.find((l) => l.id === id);
+    expect(def?.genre, id).toBe('FX');
+    expect(def?.render, id).toBeTruthy();
+    const [L] = renderFresh(def!, SR);
+    return frames(L, SR);
+  };
+  it('include the DJ staples', () => {
+    for (const id of ['fx-air-horn', 'fx-tape-stop', 'fx-rewind', 'fx-backspin', 'fx-riser', 'fx-uplifter', 'fx-downlifter', 'fx-impact', 'fx-sub-drop', 'fx-reverse-cymbal'])
+      expect(LOOPS.find((l) => l.id === id)?.genre, id).toBe('FX');
+  });
+  it('risers last exactly 4 and 8 bars at 128 BPM', () => {
+    expect(loopLengthSeconds(LOOPS.find((l) => l.id === 'fx-riser')!)).toBe((4 * 4 * 60) / 128);
+    expect(loopLengthSeconds(LOOPS.find((l) => l.id === 'fx-uplifter')!)).toBe((8 * 4 * 60) / 128);
+  });
+  it('air horn blasts three times', () => {
+    const { rms } = fx('fx-air-horn');
+    const th = Math.max(...rms) * 0.3;
+    let bursts = 0;
+    for (let i = 1; i < rms.length; i++) if (rms[i] >= th && rms[i - 1] < th) bursts++;
+    expect(bursts).toBe(3);
+  });
+  it('riser gets louder and brighter, downlifter darker and quieter', () => {
+    const up = fx('fx-riser');
+    const n = up.rms.length;
+    expect(up.rms[Math.round(n * 0.9)]).toBeGreaterThan(up.rms[Math.round(n * 0.2)] * 4);
+    expect(up.bright(6, 7.2)).toBeGreaterThan(up.bright(0.5, 2) * 1.5);
+    const down = fx('fx-downlifter');
+    expect(down.bright(0.1, 0.6)).toBeGreaterThan(down.bright(2, 2.8) * 1.5);
+    expect(down.rms[20]).toBeGreaterThan(down.rms[280] * 4);
+  });
+  it('tape stop and backspin slow down to silence', () => {
+    for (const id of ['fx-tape-stop', 'fx-backspin']) {
+      const { rms, bright } = fx(id);
+      expect(bright(0.35, 0.65), id).toBeGreaterThan(bright(0.9, 1.25) * 1.3);
+      expect(Math.max(...rms.slice(-10)), id).toBeLessThan(Math.max(...rms) * 0.1);
+    }
+  });
+  it('reverse cymbal swells into the end', () => {
+    const { rms } = fx('fx-reverse-cymbal');
+    expect(rms[rms.length - 5]).toBeGreaterThan(rms[20] * 10);
+  });
+});
+
+describe('genre tempos and variety', () => {
+  // typical tempo of each scene (Breakcore and Rave span jungle tempos)
+  const RANGE: Partial<Record<(typeof GENRES)[number], [number, number]>> = {
+    EDM: [120, 150], Rave: [125, 175], Techno: [105, 150], Eurobeat: [150, 185], Aero: [85, 160],
+    Hardstyle: [145, 160], 'Jersey Club': [130, 145], Scene: [125, 145], Breakcore: [160, 200], Hyperpop: [140, 170],
+  };
+  for (const [genre, [lo, hi]] of Object.entries(RANGE)) {
+    it(`${genre} loops sit at ${lo}–${hi} BPM and include key-neutral drums and a keyed tonal loop`, () => {
+      const loops = LOOPS.filter((l) => l.genre === genre && l.bpm > 0);
+      for (const l of loops) {
+        expect(l.bpm, l.id).toBeGreaterThanOrEqual(lo);
+        expect(l.bpm, l.id).toBeLessThanOrEqual(hi);
+      }
+      const synthesised = loops.filter((l) => l.render);
+      expect(synthesised.some((l) => l.kind === 'drums' && !l.key)).toBe(true);
+      expect(synthesised.some((l) => l.kind !== 'drums' && l.kind !== 'build' && l.key)).toBe(true);
+    });
+  }
+});
+
+describe('reverb and echo tails', () => {
+  const energy = (c: Canvas, from: number, to: number) => {
+    let e = 0;
+    for (let i = from; i < to; i++) e += c.L[i] ** 2 + c.R[i] ** 2;
+    return e;
+  };
+  for (const [name, fx] of [['reverb', (c: Canvas) => reverb(c, { size: 0.8, mix: 0.5 })], ['echo', (c: Canvas) => echo(c, 0.3, 0.5, 0.8)]] as const) {
+    it(`${name} wraps its tail over a loop seam, and not over a one-shot's start`, () => {
+      for (const wrap of [true, false]) {
+        const c = new Canvas(SR, SR, wrap);
+        c.add(Math.round(SR * 0.9), 1);
+        fx(c);
+        const head = energy(c, 0, SR / 4); // the first echo repeat lands at 0.2 s
+        if (wrap) expect(head).toBeGreaterThan(1e-3);
+        else expect(head).toBe(0);
+      }
+    });
+  }
 });
