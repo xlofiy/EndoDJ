@@ -128,7 +128,18 @@ FX → history → automix crossfade), with no console errors:
   (`Engine.setCrossfader(x, at)`). A late start (e.g. "From the top" near a track's end) starts the next track at most a
   phrase into its intro (`lateCue`), bars aligned, blending over what is left. Automix key shifts stay within −5…+2
   semitones (`harmonicShift`): shifting up, the key shifter leaves faint ghost copies of transients (-28 dB at +2, -11 dB
-  at +5). Half/double time is unit-tested only.
+  at +5). Half/double time is unit-tested only (a late start into a half-time track steps by two leader phrases, `lateCue`).
+- **Session 15 (audio / Automix robustness)**: edited grids (◂ ▸, GRID here, BPM edits) are anchored by whole bars at
+  the first sound (`anchorBars` in `App.setGrid`; edited grids saved before are moved once on load), so phrases, mix
+  points and sections no longer shift by whole bars after a nudge; Automix cues on the downbeat nearest the first sound.
+  Master: compressor → look-ahead peak limiter at -1 dBFS (`src/audio/limiter.ts`, worklet `endodj-limiter`, 72-frame
+  latency, tested); measured on an OfflineAudioContext: two hot decks + loop + echo at master max went from +1.9 dBFS
+  (+4.2 with trim/EQ maxed) to -1.0 dBFS / -0.26 dBTP, bit-identical below the ceiling. Filter knob centre is a
+  low-pass at Nyquist / high-pass at 0 Hz (exact pass-throughs, `filterNodeSetting`): the all-pass flipped polarity on
+  engage and a high-pass engaged from 20 kHz dropped out. Automix glides the crossfader across each 100 ms tick
+  (`Engine.glideCrossfader`; was a staircase). EQ kill unchanged: -37…-40 dB at the band extremes (low 60 Hz -37,
+  mid 1 kHz -40, high 10 kHz -37), shelving slopes between. Automix: a load that throws stops with a message (no
+  unhandled rejections), a cued track removed from the queue is replaced by the next one. Not checked by ear.
 - **Session 9**: the Automix queue keeps its items; `PlaylistRecord.cursor` marks the next one (`src/library/queue.ts`,
   tested, keeps the cursor on the same item through edits); played rows dimmed, deck rows marked, ⇥ play next,
   From the top, top-bar status chip. Loading onto a playing deck replaces its track (swap after decoding); ⏏ eject.
@@ -227,6 +238,9 @@ FX → history → automix crossfade), with no console errors:
   Spotify's own editorial playlists return 404 to apps (shown as such). 429: shows Retry-After only if the browser can
   read it (Spotify's CORS headers did not expose it in a probe), else "try again in a minute"; `QUOTA_EXCEEDED` is named.
   Matches are recomputed (at most every 2 s) when the library changes, e.g. as background analysis fills in lengths/tags.
+  The redirect's one-time code is removed from the address bar and exchanged on page load (`finishSpotifyRedirect` in
+  `main.ts`, before the Start click). The song table is virtualised (`src/ui/virtual.ts`, shared with the library table;
+  a mocked 5000-song playlist keeps ~32 rows in the DOM).
 - **Verified:** unit tests; headless Chromium against mocked Spotify endpoints (redirect login, 150-song playlist
   over two pages, matches, new playlist, Automix queue, missing list, 404, 429, search paging, Disconnect).
   **A real Spotify login was never done** (no Client ID in the build environment), nor the desktop loopback login
