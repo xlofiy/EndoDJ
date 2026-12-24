@@ -53,6 +53,20 @@ function setClass(el: Element, cls: string, on: boolean): void {
   if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on);
 }
 
+/** Enter / Space on a focused hold-button (pointer-only controls): press on key down, release on key up. */
+function pressKeys(el: HTMLElement, down: () => void, up: () => void): void {
+  const isPress = (e: KeyboardEvent) => e.key === 'Enter' || e.key === ' ';
+  el.addEventListener('keydown', (e) => {
+    if (!isPress(e)) return;
+    e.preventDefault(); // no synthetic click
+    if (!e.repeat) down();
+  });
+  el.addEventListener('keyup', (e) => {
+    if (isPress(e)) up();
+  });
+  el.addEventListener('blur', up); // focus moved while held: release
+}
+
 /** Element references for one deck, looked up once (the render loop runs every frame). */
 interface DeckUI {
   root: HTMLElement;
@@ -88,6 +102,11 @@ export class UI {
   private visuals!: VisualsPanel;
   private meterBuf = new Float32Array(1024);
   private meters!: HTMLCanvasElement[];
+  /** per meter: last drawn bar length (px) and its gradient, so an unchanged meter is not redrawn */
+  private meterState = new Map<HTMLCanvasElement, { px: number; grad: CanvasGradient | null }>();
+  private recBtn!: HTMLElement;
+  private recTime!: HTMLElement;
+  private readonly tickFn = () => this.tick();
   private frame = 0;
   private recStart = 0;
   private prefs: Prefs = loadPrefs();
@@ -140,9 +159,11 @@ export class UI {
       });
     this.watchUpdates();
     this.meters = [$<HTMLCanvasElement>('#meter-0'), $<HTMLCanvasElement>('#meter-1'), $<HTMLCanvasElement>('#master-meter')];
+    this.recBtn = $('#rec-btn');
+    this.recTime = $('#rec-time');
     this.renderMidiStatus();
     this.syncControls();
-    requestAnimationFrame(() => this.tick());
+    requestAnimationFrame(this.tickFn);
   }
 
   toast(msg: string, error = false): void {
@@ -209,7 +230,7 @@ export class UI {
         <div class="perf">
           <div class="row">
             <span class="label">PADS</span>
-            <select class="pad-mode">
+            <select class="pad-mode" aria-label="Pad mode">
               <option value="hotcue">Hot cue</option>
               <option value="savedloop">Saved loop</option>
               <option value="padfx">Pad FX</option>
@@ -221,16 +242,16 @@ export class UI {
           <div class="pads" style="margin:4px 0"></div>
           <div class="row loops">
             <span class="label">LOOP</span>
-            ${BEATLOOP_PAD_SIZES.map((b) => `<button data-beatloop="${b}">${fmtBeats(b)}</button>`).join('')}
+            ${BEATLOOP_PAD_SIZES.map((b) => `<button data-beatloop="${b}" title="${fmtBeats(b)}-beat loop">${fmtBeats(b)}</button>`).join('')}
           </div>
           <div class="row loops" style="margin-top:4px">
-            <button class="loop-in">IN</button><button class="loop-out">OUT</button>
-            <button class="reloop">RELOOP</button><button class="loop-half">½</button><button class="loop-double">×2</button>
+            <button class="loop-in" title="Loop in point">IN</button><button class="loop-out" title="Loop out point">OUT</button>
+            <button class="reloop">RELOOP</button><button class="loop-half" title="Halve the loop">½</button><button class="loop-double" title="Double the loop">×2</button>
           </div>
           <div class="row loops" style="margin-top:4px">
             <span class="label">JUMP</span>
-            <button data-jump="-16">◀16</button><button data-jump="-4">◀4</button><button data-jump="-1">◀1</button>
-            <button data-jump="1">1▶</button><button data-jump="4">4▶</button><button data-jump="16">16▶</button>
+            <button data-jump="-16" title="Jump back 16 beats">◀16</button><button data-jump="-4" title="Jump back 4 beats">◀4</button><button data-jump="-1" title="Jump back 1 beat">◀1</button>
+            <button data-jump="1" title="Jump forward 1 beat">1▶</button><button data-jump="4" title="Jump forward 4 beats">4▶</button><button data-jump="16" title="Jump forward 16 beats">16▶</button>
           </div>
         </div>
       </div>
@@ -283,6 +304,7 @@ export class UI {
       const up = () => this.control(control, 0);
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);
+      pressKeys(el, () => this.control(control, 1), up);
     };
     hold(ui.cue, `deck${n}.cue`);
     hold(ui.play, `deck${n}.play`);
@@ -336,6 +358,15 @@ export class UI {
     };
     ui.bpmVal.title = 'Click to type the exact BPM';
     ui.bpmVal.style.cursor = 'pointer';
+    ui.bpmVal.tabIndex = 0;
+    ui.bpmVal.setAttribute('role', 'button');
+    ui.bpmVal.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation(); // not the global Enter = load to deck
+        ui.bpmVal.click();
+      }
+    };
     ui.bpmVal.onclick = () => {
       if (!deck.track) return;
       const v = prompt('BPM of this track (the original, before tempo changes)', deck.grid ? String(deck.grid.bpm) : '');
@@ -394,6 +425,11 @@ export class UI {
       };
       b.addEventListener('pointerup', up);
       b.addEventListener('pointercancel', up);
+      pressKeys(
+        b,
+        () => (ui.padMode === 'sampler' && !this.app.sampler.slots[p] ? this.pickSample(p) : this.control(padControl(), 1)),
+        up,
+      );
       b.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         if (ui.padMode === 'hotcue') deck.clearHotcue(p);
@@ -550,14 +586,14 @@ export class UI {
       <h3 class="section-title">Mixer</h3>
       <div class="channels">${channel(0)}<div class="meters"><canvas id="meter-0"></canvas><canvas id="meter-1"></canvas></div>${channel(1)}</div>
       <div class="xfader"><b style="color:var(--deck-a)">A</b><input id="xfader" aria-label="Crossfader" type="range" min="0" max="1" step="0.001" /><b style="color:var(--deck-b)">B</b>
-        <select id="xf-curve" title="Crossfader curve"><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="sharp">Cut</option></select></div>
+        <select id="xf-curve" title="Crossfader curve" aria-label="Crossfader curve"><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="sharp">Cut</option></select></div>
       <div class="xfader"><span class="label">Cue</span><input id="hp-mix" aria-label="Headphones cue and master blend" type="range" min="0" max="1" step="0.001" title="Headphones: cue / master blend" /><span class="label">Mst</span>
         <input id="hp-level" aria-label="Headphone level" type="range" min="0" max="1" step="0.001" title="Headphone level" style="max-width:56px" /></div>
       <div class="fx">
         <h3 class="section-title wide" style="justify-self:start">Beat FX</h3>
-        <select id="fx-type">${EFFECT_TYPES.map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}</select>
-        <select id="fx-target"><option value="master">Master</option><option value="deck1">Deck A</option><option value="deck2">Deck B</option></select>
-        <select id="fx-beats">${BEAT_FRACTIONS.map((b) => `<option value="${b}">${fmtBeats(b)} beat</option>`).join('')}</select>
+        <select id="fx-type" aria-label="Beat FX type">${EFFECT_TYPES.map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}</select>
+        <select id="fx-target" aria-label="Beat FX target"><option value="master">Master</option><option value="deck1">Deck A</option><option value="deck2">Deck B</option></select>
+        <select id="fx-beats" aria-label="Beat FX length">${BEAT_FRACTIONS.map((b) => `<option value="${b}">${fmtBeats(b)} beat</option>`).join('')}</select>
         <button id="fx-on">FX ON</button>
         <label class="knob wide">LEVEL / DEPTH<input id="fx-level" type="range" min="0" max="1" step="0.001" /></label>
       </div>`;
@@ -619,21 +655,28 @@ export class UI {
   }
 
   private drawMeter(canvas: HTMLCanvasElement, level: number, horizontal = false): void {
-    fitCanvas(canvas);
-    const g = canvas.getContext('2d')!;
+    const resized = fitCanvas(canvas);
+    let st = this.meterState.get(canvas);
+    if (!st) this.meterState.set(canvas, (st = { px: -1, grad: null }));
     const W = canvas.width;
     const H = canvas.height;
-    g.clearRect(0, 0, W, H);
     const db = 20 * Math.log10(Math.max(level, 1e-5));
     const v = Math.max(0, Math.min(1, (db + 48) / 48));
-    if (v <= 0) return;
-    const grad = horizontal ? g.createLinearGradient(0, 0, W, 0) : g.createLinearGradient(0, H, 0, 0);
-    grad.addColorStop(0, '#2fb4f5');
-    grad.addColorStop(0.7, '#8fd63f');
-    grad.addColorStop(1, '#ff5a4d');
-    g.fillStyle = grad;
-    if (horizontal) g.fillRect(0, 0, W * v, H);
-    else g.fillRect(0, H * (1 - v), W, H * v);
+    const px = Math.round(v * (horizontal ? W : H));
+    if (!resized && px === st.px) return; // same bar as last frame: nothing to paint
+    st.px = px;
+    const g = canvas.getContext('2d')!;
+    g.clearRect(0, 0, W, H);
+    if (px <= 0) return;
+    if (resized || !st.grad) {
+      st.grad = horizontal ? g.createLinearGradient(0, 0, W, 0) : g.createLinearGradient(0, H, 0, 0);
+      st.grad.addColorStop(0, '#2fb4f5');
+      st.grad.addColorStop(0.7, '#8fd63f');
+      st.grad.addColorStop(1, '#ff5a4d');
+    }
+    g.fillStyle = st.grad;
+    if (horizontal) g.fillRect(0, 0, px, H);
+    else g.fillRect(0, H - px, W, px);
   }
 
   // ================================================================== top bar, splitter & dialogs
@@ -979,7 +1022,10 @@ export class UI {
   private async openSettings(tab: SettingsTab = this.settingsTab, guide?: string): Promise<void> {
     this.settingsTab = tab;
     const dlg = $('#settings-dlg') as HTMLDialogElement;
-    dlg.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => setClass(b, 'on', b.dataset.tab === tab));
+    dlg.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => {
+      setClass(b, 'on', b.dataset.tab === tab);
+      b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    });
     const body = $('#settings-body');
     if (!dlg.open) dlg.showModal();
     if (tab === 'guides') {
@@ -999,7 +1045,7 @@ export class UI {
       <div class="field"><span>Output device</span>
         ${
           eng.canSelectOutput
-            ? `<select id="out-dev">${devices.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Output ${i + 1}`)}</option>`).join('')}</select>
+            ? `<select id="out-dev" aria-label="Output device">${devices.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Output ${i + 1}`)}</option>`).join('') || '<option value="">System default</option>'}</select>
                <button id="dev-names" title="Browsers hide device names until microphone permission is granted">Show names</button>`
             : '<span class="muted">Your browser uses the system default output.</span>'
         }</div>
@@ -1193,6 +1239,7 @@ export class UI {
         this.control(control, 1);
         return;
       }
+      if ((e.target as HTMLInputElement).type === 'range' && e.code.startsWith('Arrow')) return; // the focused slider moves
       switch (e.code) {
         case 'ArrowLeft':
         case 'ArrowRight': {
@@ -1227,21 +1274,21 @@ export class UI {
 
   private tick(): void {
     const eng = this.app.engine;
-    eng.decks.forEach((deck, i) => {
-      const ui = this.decks[i];
-      this.renderDeck(ui, deck);
+    // canvases first, DOM text / class writes after: no layout is forced between them
+    for (const ui of this.decks) {
       ui.overview.draw();
       ui.zoom.draw();
       if (this.prefs.platters) ui.platter.draw();
-    });
+    }
     this.drawMeter(this.meters[0], meterLevel(eng.strips[0].meter, this.meterBuf));
     this.drawMeter(this.meters[1], meterLevel(eng.strips[1].meter, this.meterBuf));
     this.drawMeter(this.meters[2], meterLevel(eng.masterMeter, this.meterBuf), true);
-    setClass($('#rec-btn'), 'on', eng.recording);
-    setText($('#rec-time'), eng.recording ? fmtTime((performance.now() - this.recStart) / 1000) : '');
     this.visuals.draw();
+    eng.decks.forEach((deck, i) => this.renderDeck(this.decks[i], deck));
+    setClass(this.recBtn, 'on', eng.recording);
+    setText(this.recTime, eng.recording ? fmtTime((performance.now() - this.recStart) / 1000) : '');
     if (++this.frame % 15 === 0) this.syncControls();
-    requestAnimationFrame(() => this.tick());
+    requestAnimationFrame(this.tickFn);
   }
 }
 
