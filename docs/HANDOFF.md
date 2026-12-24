@@ -233,7 +233,7 @@ FX → history → automix crossfade), with no console errors:
   Harmony Glass (brighter, light fan, bokeh; centre light no longer follows the bass), Crystal Garden (long low view,
   sparse field, refraction tint, mirrored crystals; 37 -> ~45 ms), Aqua Waves (light through crests, foam, softer
   glints), Aero Home (low hero shots, shoulder). Timings: SwiftShader 640x360.
-- **Clipping pass**: every scene now keeps ≤ 0.5 % of pixels at 255 (384x216, t = 7…149 s, silent / moderate / loud;
+- **Clipping pass**: every scene now keeps ≤ ~0.5 % of pixels at 255 (384x216, t = 7…149 s, silent / moderate / loud;
   before: Dolphin Bay 4.4 %, Chrome Plaza 4.7, Tower Ascent 5.0, Green Core 4.1, Glass Eclipse 1.3, Aqua Waves 0.7).
   `cfRoll` reaches 255 at a max channel of ~1.57, so the fix is in the terms: `aeroSky(rd, disc)` overload (old
   `aeroSky(rd)` = disc 5) lets Dolphin Bay / Chrome Plaza draw a crisp warm disc under their own flare and Aqua Waves
