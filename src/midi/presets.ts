@@ -7,7 +7,7 @@
  */
 import type { MidiBinding } from './mapping';
 import { DDJ_FLX2_NAME_PATTERN, ddjFlx2Bindings } from './ddj-flx2';
-import { DDJ_200, DDJ_400, DDJ_FLX4, DDJ_REV1, DDJ_SB3, pioneerBindings, type PioneerSpec } from './pioneer';
+import { DDJ_1000, DDJ_200, DDJ_400, DDJ_800, DDJ_FLX10, DDJ_FLX4, DDJ_GRV6, DDJ_REV1, DDJ_SB3, pioneerBindings, type PioneerSpec } from './pioneer';
 
 export interface ControllerPreset {
   id: string;
@@ -35,6 +35,11 @@ export const PRESETS: ControllerPreset[] = [
   pioneer('ddj-200', 'Pioneer DJ DDJ-200', /DDJ-?200(?!\d)/i, DDJ_200),
   pioneer('ddj-rev1', 'Pioneer DJ DDJ-REV1', /DDJ-?REV1(?!\d)/i, DDJ_REV1),
   pioneer('ddj-sb3', 'Pioneer DJ DDJ-SB3', /DDJ-?SB3/i, DDJ_SB3),
+  pioneer('ddj-grv6', 'AlphaTheta DDJ-GRV6', /DDJ-?GRV6/i, DDJ_GRV6),
+  pioneer('ddj-800', 'Pioneer DJ DDJ-800', /DDJ-?800(?!\d)/i, DDJ_800),
+  // DDJ-1000SRT is a different board with no list here
+  pioneer('ddj-1000', 'Pioneer DJ DDJ-1000', /DDJ-?1000(?!\d|SRT)/i, DDJ_1000),
+  pioneer('ddj-flx10', 'Pioneer DJ DDJ-FLX10', /DDJ-?FLX10/i, DDJ_FLX10),
 ];
 
 function pioneer(id: string, name: string, pattern: RegExp, board: { source: string; spec: PioneerSpec }): ControllerPreset {

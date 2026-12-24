@@ -20,6 +20,10 @@ describe('controller presets', () => {
       ['DDJ-200', 'ddj-200'],
       ['PIONEER DDJ-SB3', 'ddj-sb3'],
       ['DDJ-REV1', 'ddj-rev1'],
+      ['DDJ-GRV6', 'ddj-grv6'],
+      ['DDJ-800', 'ddj-800'],
+      ['DDJ-1000', 'ddj-1000'],
+      ['DDJ-FLX10', 'ddj-flx10'],
       ['DDJ-4000', null],
       ['DDJ-2000', null],
       ['DDJ-FLX6-GT', null],
@@ -99,5 +103,34 @@ describe('controller presets', () => {
     expect(ev(m, 0x97, 0x08, 0x7f)).toMatchObject({ control: 'deck1.hotcueClear1' });
     expect(ev(m, 0x97, 0x3f, 0x7f)).toMatchObject({ control: 'deck1.samplerStop8' });
     expect(ev(m, 0x91, 0x13, 0x7f)).toMatchObject({ control: 'deck2.loopDouble' });
+  });
+
+  it('DDJ-GRV6', () => {
+    const m = mapper('ddj-grv6');
+    expect(ev(m, 0x91, 0x65, 0x7f)).toMatchObject({ control: 'deck2.keySync' });
+    expect(ev(m, 0x90, 0x1a, 0x7f)).toMatchObject({ control: 'deck1.keyLock' });
+    expect(ev(m, 0x97, 0x55, 0x7f)).toMatchObject({ control: 'deck1.padfx6' });
+    expect(ev(m, 0x96, 0x41, 0x7f)).toMatchObject({ control: 'browser.push' });
+  });
+
+  it('DDJ-800', () => {
+    const m = mapper('ddj-800');
+    expect(ev(m, 0xb0, 0x29, 0x3e)).toMatchObject({ control: 'deck1.jogSeek', value: -2 });
+    expect(m.handle([0xb0, 0x1f, 0x41])).toEqual([]); // SHIFT + jog: unbound
+    expect(ev(m, 0x99, 0x31, 0x7f)).toMatchObject({ control: 'deck2.sampler2' });
+  });
+
+  it('DDJ-1000', () => {
+    const m = mapper('ddj-1000');
+    expect(ev(m, 0x90, 0x64, 0x7f)).toMatchObject({ control: 'deck1.keyReset' });
+    expect(ev(m, 0x9a, 0x30, 0x7f)).toMatchObject({ control: 'deck2.samplerStop1' });
+    expect(ev(m, 0xb6, 0x40, 0x02)).toMatchObject({ control: 'browser.scroll', value: 2 });
+  });
+
+  it('DDJ-FLX10', () => {
+    const m = mapper('ddj-flx10');
+    expect(ev(m, 0xb1, 0x1f, 0x42)).toMatchObject({ control: 'deck2.jogSeek', value: 2 });
+    expect(m.handle([0xb0, 0x29, 0x41])).toEqual([]); // jog with +4 BEAT JUMP: unbound
+    expect(ev(m, 0x97, 0x62, 0x7f)).toMatchObject({ control: 'deck1.beatloop3' });
   });
 });

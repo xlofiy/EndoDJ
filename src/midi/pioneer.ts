@@ -15,7 +15,10 @@
  */
 import type { MidiBinding } from './mapping';
 
-type DeckNote = 'play' | 'cue' | 'start' | 'sync' | 'shift' | 'pfl' | 'loopIn' | 'loopOut' | 'reloop' | 'loopHalve' | 'loopDouble';
+type DeckNote =
+  | 'play' | 'cue' | 'start' | 'sync' | 'shift' | 'pfl'
+  | 'loopIn' | 'loopOut' | 'reloop' | 'loopHalve' | 'loopDouble'
+  | 'keyLock' | 'keySync' | 'keyReset';
 type DeckKnob = 'tempo' | 'volume' | 'trim' | 'eqHigh' | 'eqMid' | 'eqLow';
 type Jog = 'jogScratch' | 'jogBend' | 'jogSeek';
 type PadMode = 'hotcue' | 'padfx' | 'beatjump' | 'beatloop' | 'sampler';
@@ -179,7 +182,7 @@ export const DDJ_SB3 = {
     global: 6,
     // one pad channel per deck; SHIFT adds 8 to the pad's note
     pad: [7, 8],
-    notes: { play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x58, shift: 0x3f, pfl: 0x54, loopHalve: 0x12, loopDouble: 0x13 },
+    notes: { play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x58, shift: 0x3f, pfl: 0x54, loopHalve: 0x12, loopDouble: 0x13, keyLock: 0x1a },
     jogTouch: [0x36, 0x67],
     jogs: { jogScratch: [0x22], jogBend: [0x23, 0x21], jogSeek: [0x1f] },
     knobs: { tempo: 0x00, volume: 0x13, trim: 0x04, eqHigh: 0x07, eqMid: 0x0b, eqLow: 0x0f },
@@ -192,5 +195,113 @@ export const DDJ_SB3 = {
     shiftPads: { hotcueClear: 0x08, samplerStop: 0x38 },
   } satisfies PioneerSpec,
   skipped:
-    'KEYLOCK, VINYL, DECK (3/4 select) and decks 3-4, AUTO LOOP, SHIFT+LOOP 1/2X / 2X, SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), FX sections, FADE MIX / PAD SCRATCH / ROLL / SLICER / TRANS pad modes, pad mode buttons, MASTER CUE, master / headphone knobs, fader-start notes',
+    'VINYL, DECK (3/4 select) and decks 3-4, AUTO LOOP, SHIFT+LOOP 1/2X / 2X, SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), FX sections, FADE MIX / PAD SCRATCH / ROLL / SLICER / TRANS pad modes, pad mode buttons, MASTER CUE, master / headphone knobs, fader-start notes',
+};
+
+/** DDJ-GRV6 — "DDJ-GRV6 List of MIDI messages" (DDJ-GRV6_MIDI_Message_List_E1.pdf) */
+export const DDJ_GRV6 = {
+  source: `AlphaTheta "DDJ-GRV6 List of MIDI messages", ${LIST}/DDJ-GRV6/DDJ-GRV6_MIDI_Message_List_E1.pdf`,
+  spec: {
+    deck: [0, 1],
+    global: 6,
+    pad: [7, 9],
+    padShift: [8, 10],
+    notes: {
+      play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x58, shift: 0x3f, pfl: 0x54,
+      loopIn: 0x10, loopOut: 0x11, reloop: 0x4d, keyLock: 0x1a, keySync: 0x65, // MASTER TEMPO, KEY SYNC
+    },
+    jogTouch: [0x36, 0x67],
+    jogs: { jogScratch: [0x22], jogBend: [0x23, 0x21], jogSeek: [0x29] },
+    knobs: { tempo: 0x00, volume: 0x13, trim: 0x04, eqHigh: 0x07, eqMid: 0x0b, eqLow: 0x0f },
+    filter: [0x17, 0x18], // SOUND COLOR FX
+    crossfader: 0x1f,
+    browse: 0x40,
+    browsePush: 0x41,
+    load: [0x46, 0x47],
+    pads: { hotcue: 0x00, beatjump: 0x20, sampler: 0x30, padfx: 0x50, beatloop: 0x60 },
+    shiftPads: { hotcueClear: 0x00, samplerStop: 0x30 },
+  } satisfies PioneerSpec,
+  skipped:
+    'GROOVE section (DRUM SWAP / CAPTURE / DRUM ROLL / DRUM RELEASE, GAIN), SMART ROTARY SELECTOR tilt, DISCOVER / BACK / VIEW / PREVIEW, SLIP, QUANTIZE, MEMORY, CUE/LOOP CALL, IN long press (4 beat), DECK 1-4 select and decks 3-4, SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), Stems / Keyboard / Key Shift pad modes, pad mode buttons, SOUND COLOR FX buttons, Beat FX section, MASTER CUE, master / booth / headphone / mic knobs, fader-start notes',
+};
+
+/** DDJ-800 — "DDJ-800 List of MIDI messages" (DDJ-800_MIDI_Message_List_E1.pdf) */
+export const DDJ_800 = {
+  source: `AlphaTheta "DDJ-800 List of MIDI messages", ${LIST}/DDJ-800/DDJ-800_MIDI_Message_List_E1.pdf`,
+  spec: {
+    deck: [0, 1],
+    global: 6,
+    pad: [7, 9],
+    padShift: [8, 10],
+    notes: {
+      play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x58, shift: 0x3f, pfl: 0x54,
+      loopIn: 0x10, loopOut: 0x11, reloop: 0x4d, keyLock: 0x1a, keySync: 0x65,
+    },
+    jogTouch: [0x36, 0x67],
+    // CC 0x29 = jog with SEARCH held; CC 0x1F = jog with SHIFT (unbound)
+    jogs: { jogScratch: [0x22], jogBend: [0x23, 0x21], jogSeek: [0x29] },
+    knobs: { tempo: 0x00, volume: 0x13, trim: 0x04, eqHigh: 0x07, eqMid: 0x0b, eqLow: 0x0f },
+    filter: [0x17, 0x18], // COLOR FX, decks 1 / 2 selected
+    crossfader: 0x1f,
+    browse: 0x40,
+    browsePush: 0x41,
+    load: [0x46, 0x47],
+    pads: { hotcue: 0x00, padfx: 0x10, beatjump: 0x20, sampler: 0x30, beatloop: 0x60 },
+    shiftPads: { hotcueClear: 0x00, samplerStop: 0x30 },
+  } satisfies PioneerSpec,
+  skipped:
+    'SHIFT+jog platter (CC 0x1F), SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), TEMPO RANGE, LOOP IN long press, QUANTIZE, SLIP, SLIP REVERSE, SEARCH buttons, MEMORY, DELETE, CUE/LOOP CALL, BACK / VIEW, decks 3-4 (COLOR FX and LOAD with deck 3/4 selected), hot cue page 2, KEYBOARD / PAD FX 2 / KEY SHIFT pad modes, COLOR FX buttons, Beat FX section, input selectors, MASTER CUE, master / booth / headphone / mic / sampler knobs, fader-start notes',
+};
+
+/** DDJ-1000 — "DDJ-1000 List of MIDI messages" (DDJ-1000_MIDI_Message_List_E1.pdf) */
+export const DDJ_1000 = {
+  source: `AlphaTheta "DDJ-1000 List of MIDI messages", ${LIST}/DDJ-1000/DDJ-1000_MIDI_Message_List_E1.pdf`,
+  spec: {
+    deck: [0, 1],
+    global: 6,
+    pad: [7, 9],
+    padShift: [8, 10],
+    notes: {
+      play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x58, shift: 0x3f, pfl: 0x54,
+      loopIn: 0x10, loopOut: 0x11, keyLock: 0x1a, keySync: 0x65, keyReset: 0x64,
+    },
+    jogTouch: [0x36, 0x67],
+    // CC 0x29 = jog with SEARCH held; CC 0x1F = jog with SHIFT (unbound)
+    jogs: { jogScratch: [0x22], jogBend: [0x23, 0x21], jogSeek: [0x29] },
+    knobs: { tempo: 0x00, volume: 0x13, trim: 0x04, eqHigh: 0x07, eqMid: 0x0b, eqLow: 0x0f },
+    filter: [0x17, 0x18], // COLOR FX Parameter CH1 / CH2
+    crossfader: 0x1f,
+    browse: 0x40,
+    load: [0x46, 0x47],
+    pads: { hotcue: 0x00, padfx: 0x10, beatjump: 0x20, sampler: 0x30, beatloop: 0x60 },
+    shiftPads: { hotcueClear: 0x00, samplerStop: 0x30 },
+  } satisfies PioneerSpec,
+  skipped:
+    'browse press (not listed apart from LOAD), SHIFT+jog platter (CC 0x1F), SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), 4 BEAT LOOP/EXIT, SHIFT+LOOP OUT, QUANTIZE, SLIP, SLIP REVERSE, SEARCH buttons, MEMORY, CUE/LOOP CALL, BACK / VIEW, DECK SELECT and decks 3-4, hot cue page 2, KEYBOARD / PAD FX 2 / KEY SHIFT pad modes, COLOR FX selectors, Beat FX section, CRF ASSIGN, input selectors, MASTER CUE, master / booth / headphone / mic / sampler knobs, fader-start notes',
+};
+
+/** DDJ-FLX10 — "DDJ-FLX10 List of MIDI messages" (DDJ-FLX10_MIDI_Message_List_E1.pdf) */
+export const DDJ_FLX10 = {
+  source: `AlphaTheta "DDJ-FLX10 List of MIDI messages", ${LIST}/DDJ-FLX10/DDJ-FLX10_MIDI_Message_List_E1.pdf`,
+  spec: {
+    deck: [0, 1],
+    global: 6,
+    pad: [7, 9],
+    padShift: [8, 10],
+    notes: {
+      play: 0x0b, cue: 0x0c, start: 0x48, sync: 0x58, shift: 0x3f, pfl: 0x54,
+      loopIn: 0x10, loopOut: 0x11, keySync: 0x65, // LOOP IN・1/2X, LOOP OUT・2X, KEY SYNC press
+    },
+    jogTouch: [0x36, 0x67],
+    // CC 0x29 = jog with +4 BEAT JUMP (unbound)
+    jogs: { jogScratch: [0x22], jogBend: [0x23, 0x21], jogSeek: [0x1f] },
+    knobs: { tempo: 0x00, volume: 0x13, trim: 0x04, eqHigh: 0x07, eqMid: 0x0b, eqLow: 0x0f },
+    filter: [0x17, 0x18], // COLOR (CH 1) / (CH 2)
+    crossfader: 0x1f,
+    browse: 0x40,
+    pads: { hotcue: 0x00, padfx: 0x10, beatjump: 0x20, sampler: 0x30, beatloop: 0x60 },
+    shiftPads: { hotcueClear: 0x00, samplerStop: 0x30 },
+  } satisfies PioneerSpec,
+  skipped:
+    'BROWSE press (sends a per-deck note, 0x46-0x49, not mapped to LOAD), jog with +4 BEAT JUMP (CC 0x29), SHIFT+jog side (CC 0x26), SHIFT+TEMPO (CC 0x05), BEAT SYNC long press / SHIFT, TEMPO RESET, KEY SYNC long press / SHIFT, ACTIVE PART (stems), MIX POINT, 4 BEAT/EXIT, 4 BEAT JUMP, CUE/LOOP CALL, SLIP, SLIP REVERSE, QUANTIZE, BACK / VIEW, DECK select and decks 3-4, KEYBOARD / PAD FX 2 / KEY SHIFT pad modes, SOUND COLOR FX buttons, Beat FX section, CROSSFADER ASSIGN, input selectors, MASTER CUE, master / booth / headphone / mic / sampler knobs, fader-start notes',
 };
