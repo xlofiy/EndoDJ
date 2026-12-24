@@ -340,8 +340,8 @@ float sea(vec2 p) {
 }
 void main() {
   vec2 q = uv();
-  vec3 ro = vec3(0.0, 6.0, uTime * 3.0);
-  vec3 rd = lookAt(ro, ro + vec3(sin(uTime * 0.07) * 3.0, -1.2, 10.0)) * normalize(vec3(q, 1.4));
+  vec3 ro = vec3(0.0, 5.4, uTime * 3.0);
+  vec3 rd = lookAt(ro, ro + vec3(sin(uTime * 0.07) * 3.0 - 2.0, -0.9, 10.0)) * normalize(vec3(q, 1.25)); // low and wide, turned a little towards the sun
   vec3 col;
   if (rd.y >= 0.0) col = clouds(ro, rd, aeroSky(rd));
   else {
@@ -359,9 +359,16 @@ void main() {
     vec3 n = normalize(vec3(sea(p.xz - vec2(e, 0.0)) - sea(p.xz + vec2(e, 0.0)), 2.0 * e, sea(p.xz - vec2(0.0, e)) - sea(p.xz + vec2(0.0, e))));
     vec3 r = reflect(rd, n);
     float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
-    vec3 water = mix(vec3(0.0, 0.25, 0.35), vec3(0.1, 0.75, 0.8), 0.3 + 0.4 * max(p.y, 0.0) / 3.0); // turquoise crests
+    float crest = clamp(p.y / (2.4 * (0.5 + 1.2 * uBass)), 0.0, 1.0);
+    vec3 water = mix(vec3(0.0, 0.2, 0.32), vec3(0.05, 0.6, 0.68), 0.25 + 0.5 * crest); // turquoise crests
+    // light through the thin crests: glassy aqua where a wave stands between the eye and the sun
+    vec3 L = sunDir();
+    water += vec3(0.1, 0.85, 0.7) * pow(max(dot(rd, L), 0.0), 3.0) * crest * crest * 0.6 * max(dot(n, -L) + 0.6, 0.0);
     col = mix(water, clouds(p, r, aeroSky(r)), fres);
-    col += vec3(1.0, 0.95, 0.8) * pow(max(dot(r, sunDir()), 0.0), 200.0) * 3.0; // glints
+    // foam on the highest crests, streaked by the wind
+    float foam = smoothstep(0.72, 0.95, crest + 0.3 * (noise(p.xz * vec2(0.9, 2.2) + uTime * 0.3) - 0.5));
+    col = mix(col, vec3(0.92, 0.97, 1.0), foam * 0.7 * exp(-d * 0.02));
+    col += vec3(1.0, 0.95, 0.8) * (pow(max(dot(r, L), 0.0), 200.0) * 1.4 + pow(max(dot(r, L), 0.0), 24.0) * 0.15); // glints and the glitter path
     col = mix(col, vec3(0.78, 0.92, 1.0), 1.0 - exp(-d * 0.008));
   }
   col = max(col, 0.0);
