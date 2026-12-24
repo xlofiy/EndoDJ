@@ -351,8 +351,8 @@ export class LibraryView {
     const lib = this.app.library;
     const side = el('#lib-sidebar');
     const item = (id: string, name: string, count: number | string, droppable: boolean, depth = 0) =>
-      `<div class="item ${this.view === id ? 'active' : ''}" data-view="${esc(id)}" ${droppable ? 'data-drop="1"' : ''}${depth ? ` style="padding-left:${10 + depth * 12}px"` : ''}>
-        <span>${esc(name)}</span><span class="count">${count}</span></div>`;
+      `<button type="button" class="item ${this.view === id ? 'active' : ''}" data-view="${esc(id)}" ${this.view === id ? 'aria-current="true"' : ''} ${droppable ? 'data-drop="1"' : ''}${depth ? ` style="padding-left:${10 + depth * 12}px"` : ''}>
+        <span>${esc(name)}</span><span class="count">${count}</span></button>`;
     // top two levels always; deeper folders open below the selected folder
     const open = this.view.startsWith(FOLDER) ? this.view.slice(FOLDER.length) : '';
     const folders = folderTree([...lib.tracks.values()].map((t) => t.path)).filter(
@@ -369,7 +369,7 @@ export class LibraryView {
       lib.playlists
         .map((p) => item(p.id, p.id === AUTOMIX_ID && this.app.automix.enabled ? `${p.name} · on` : p.name, p.trackIds.length, true))
         .join('') +
-      '<div class="item muted" id="new-playlist"><span>+ New playlist</span></div>';
+      '<button type="button" class="item muted" id="new-playlist"><span>+ New playlist</span></button>';
     side.querySelectorAll<HTMLElement>('[data-view]').forEach((it) => {
       const id = it.dataset.view!;
       it.onclick = () => {
@@ -656,7 +656,7 @@ export class LibraryView {
       !this.sortable
         ? `Export: <button data-exp="txt">TXT</button><button data-exp="m3u">M3U</button><button data-exp="csv">CSV</button>
          ${playlist && playlist.id !== AUTOMIX_ID ? '<button id="del-playlist">Delete playlist</button>' : ''}`
-        : `<select id="add-to"><option value="">Add selected to…</option>${lib.playlists.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`;
+        : `<select id="add-to" aria-label="Add the selected tracks to a playlist"><option value="">Add selected to…</option>${lib.playlists.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`;
     exp.querySelectorAll<HTMLButtonElement>('[data-exp]').forEach((b) => {
       b.onclick = () => this.exportCurrent(b.dataset.exp as 'txt' | 'm3u' | 'csv');
     });

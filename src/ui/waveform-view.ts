@@ -13,6 +13,10 @@ function waveColor(low: number, alpha = 1): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
+/** waveColor quantised to 32 levels × {played, upcoming}: the scrolling waveform sets a colour per pixel column every frame */
+const WAVE_LEVELS = 32;
+const WAVE_TABLE = [0.55, 1].map((a) => Array.from({ length: WAVE_LEVELS }, (_, i) => waveColor(i / (WAVE_LEVELS - 1), a)));
+
 const barLabels: string[] = [];
 /** cached so the per-frame grid drawing does not allocate strings */
 function barLabel(n: number): string {
@@ -22,11 +26,34 @@ function barLabel(n: number): string {
 /** Automix's planned blend out of this deck (track seconds), or null */
 export type MixMark = () => { start: number; end: number; next: string } | null;
 
+/** CSS sizes kept up to date by a ResizeObserver, so the render loop never reads layout (no forced reflow) */
+const cssSizes = new WeakMap<Element, { w: number; h: number }>();
+let sizer: ResizeObserver | null = null;
+
+/** The canvas' CSS size (0 × 0 while hidden), without touching layout after the first call. */
+export function cssSize(c: HTMLCanvasElement): { w: number; h: number } {
+  let s = cssSizes.get(c);
+  if (!s) {
+    s = { w: c.clientWidth, h: c.clientHeight };
+    cssSizes.set(c, s);
+    (sizer ??= new ResizeObserver((entries) => {
+      for (const e of entries) {
+        const box = e.contentBoxSize[0];
+        const size = cssSizes.get(e.target)!;
+        size.w = box.inlineSize;
+        size.h = box.blockSize;
+      }
+    })).observe(c);
+  }
+  return s;
+}
+
 /** Resize a canvas' backing store to its CSS size × devicePixelRatio. Returns true if resized. */
 export function fitCanvas(c: HTMLCanvasElement): boolean {
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(c.clientWidth * dpr));
-  const h = Math.max(1, Math.round(c.clientHeight * dpr));
+  const s = cssSize(c);
+  const w = Math.max(1, Math.round(s.w * dpr));
+  const h = Math.max(1, Math.round(s.h * dpr));
   if (c.width !== w || c.height !== h) {
     c.width = w;
     c.height = h;
@@ -184,7 +211,7 @@ export class ZoomView {
       if (!this.dragging) return;
       const dx = e.clientX - this.dragging.x;
       this.dragging.x = e.clientX;
-      const secPerPx = (this.span * 2 * Math.abs(this.deck.tempoFactor)) / canvas.clientWidth;
+      const secPerPx = (this.span * 2 * Math.abs(this.deck.tempoFactor)) / cssSize(canvas).w;
       this.deck.seek(this.deck.time - dx * secPerPx);
     });
     const end = () => {
@@ -231,6 +258,7 @@ export class ZoomView {
     // waveform
     if (wf) {
       const binsPerPx = wf.binsPerSec / pxPerSec;
+      let style = '';
       for (let x = 0; x < W; x++) {
         const b0 = Math.floor((t0 + x / pxPerSec) * wf.binsPerSec);
         const b1 = Math.max(b0 + 1, Math.floor(b0 + binsPerPx));
@@ -245,7 +273,8 @@ export class ZoomView {
         }
         if (!n) continue;
         const h = peak * mid * 0.95;
-        g.fillStyle = waveColor(low / n, x < W / 2 ? 0.55 : 1);
+        const c = WAVE_TABLE[x < W / 2 ? 0 : 1][Math.min(WAVE_LEVELS - 1, Math.max(0, Math.round((low / n) * (WAVE_LEVELS - 1))))];
+        if (c !== style) g.fillStyle = style = c; // neighbouring columns mostly share a colour: skip the colour parse
         g.fillRect(x, mid - h, 1, h * 2);
       }
     } else {

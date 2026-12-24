@@ -1,6 +1,6 @@
 /** Optional round "jog platter" display per deck (like VirtualDJ / Serato), drag to scratch. */
 import { JOG_TICKS_PER_REV, type Deck } from '../audio/deck';
-import { fitCanvas, HOTCUE_COLORS } from './waveform-view';
+import { cssSize, fitCanvas, HOTCUE_COLORS } from './waveform-view';
 import { camelot } from '../audio/key';
 
 const REV_PER_SEC = 100 / 3 / 60; // 33⅓ RPM
@@ -14,6 +14,8 @@ function fmt(sec: number): string {
 
 export class PlatterView {
   private last = '';
+  /** body + gloss gradients, rebuilt only when the canvas is resized */
+  private grads: { body: CanvasGradient; gloss: CanvasGradient } | null = null;
   private drag: { angle: number } | null = null;
 
   constructor(
@@ -59,7 +61,7 @@ export class PlatterView {
 
   draw(): void {
     const { canvas, deck } = this;
-    if (canvas.offsetParent === null) return; // hidden
+    if (!cssSize(canvas).w) return; // hidden
     const resized = fitCanvas(canvas);
     const t = deck.time;
     const key = deck.effectiveKey;
@@ -72,15 +74,22 @@ export class PlatterView {
     const H = canvas.height;
     const cx = W / 2;
     const cy = H / 2;
+    const dpr = window.devicePixelRatio || 1;
     const R = Math.min(W, H) / 2 - 2;
     g.clearRect(0, 0, W, H);
+    if (resized || !this.grads) {
+      const body = g.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.1, cx, cy, R);
+      body.addColorStop(0, '#2a3f6b');
+      body.addColorStop(0.6, '#0b1631');
+      body.addColorStop(1, '#050b1c');
+      const gloss = g.createLinearGradient(0, cy - R, 0, cy);
+      gloss.addColorStop(0, 'rgba(255,255,255,0.22)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0)');
+      this.grads = { body, gloss };
+    }
 
     // platter body
-    const body = g.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.1, cx, cy, R);
-    body.addColorStop(0, '#2a3f6b');
-    body.addColorStop(0.6, '#0b1631');
-    body.addColorStop(1, '#050b1c');
-    g.fillStyle = body;
+    g.fillStyle = this.grads.body;
     g.beginPath();
     g.arc(cx, cy, R, 0, Math.PI * 2);
     g.fill();
@@ -138,10 +147,7 @@ export class PlatterView {
     g.stroke();
 
     // gloss highlight (aero)
-    const gloss = g.createLinearGradient(0, cy - R, 0, cy);
-    gloss.addColorStop(0, 'rgba(255,255,255,0.22)');
-    gloss.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gloss;
+    g.fillStyle = this.grads.gloss;
     g.beginPath();
     g.ellipse(cx, cy - R * 0.45, R * 0.7, R * 0.4, 0, 0, Math.PI * 2);
     g.fill();
@@ -152,11 +158,11 @@ export class PlatterView {
     g.fillStyle = '#ffffff';
     g.font = `700 ${Math.round(R * 0.3)}px 'Segoe UI', system-ui, sans-serif`;
     g.fillText(deck.grid ? deck.effectiveBpm.toFixed(1) : '—', cx, cy - R * 0.3);
-    g.font = `${Math.round(R * 0.12)}px system-ui, sans-serif`;
+    g.font = `${Math.max(9 * dpr, Math.round(R * 0.12))}px system-ui, sans-serif`;
     g.fillStyle = 'rgba(234,246,255,0.7)';
     const pct = (deck.tempoFactor - 1) * 100;
     g.fillText(`BPM  ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%${key ? `  ·  ${camelot(key)}` : ''}`, cx, cy - R * 0.08);
-    g.font = `${Math.round(R * 0.17)}px ui-monospace, Menlo, monospace`;
+    g.font = `${Math.max(10 * dpr, Math.round(R * 0.17))}px ui-monospace, Menlo, monospace`;
     g.fillStyle = '#ffffff';
     g.fillText(fmt(t), cx, cy + R * 0.18);
     g.fillStyle = 'rgba(234,246,255,0.7)';
