@@ -76,8 +76,8 @@ vec3 dbPose(float bt, float k, out vec2 ang, out float u, out vec2 seed) {
 }
 vec3 dbSky(vec3 rd) {
   float s = max(dot(rd, sunDir()), 0.0);
-  // a crisp sun disc instead of the shared 5x one, which blew a wide flat patch out under the flare
-  vec3 col = aeroSky(rd, 0.0) + vec3(0.48, 0.33, 0.0) * smoothstep(0.9984, 0.9991, s); // warm, little blue: the sky round it already fills blue
+  // a soft warm sun instead of the shared 5x disc, which blew a wide flat patch out under the flare
+  vec3 col = aeroSky(rd, 0.0) + vec3(0.5, 0.34, 0.0) * pow(s, 600.0); // warm, little blue (the sky round it already fills blue); peaks only at the centre
   col += vec3(0.12, 0.05, -0.06) * exp(-max(rd.y, 0.0) * 12.0) * pow(s, 3.0); // golden horizon under the sun
   col += vec3(1.0, 0.6, 0.25) * pow(s, 40.0) * 0.12; // warm glow around the sun
   // a hazy green island on the horizon, to the right of the sun

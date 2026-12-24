@@ -236,12 +236,12 @@ FX → history → automix crossfade), with no console errors:
 - **Clipping pass**: every scene now keeps ≤ ~0.5 % of pixels at 255 (384x216, t = 7…149 s, silent / moderate / loud;
   before: Dolphin Bay 4.4 %, Chrome Plaza 4.7, Tower Ascent 5.0, Green Core 4.1, Glass Eclipse 1.3, Aqua Waves 0.7).
   `cfRoll` reaches 255 at a max channel of ~1.57, so the fix is in the terms: `aeroSky(rd, disc)` overload (old
-  `aeroSky(rd)` = disc 5) lets Dolphin Bay / Chrome Plaza draw a crisp warm disc under their own flare and Aqua Waves
+  `aeroSky(rd)` = disc 5) lets Dolphin Bay / Chrome Plaza draw a soft warm sun (red/green only, pow 600 profile) under their own flare and Aqua Waves
   reflect the sky without a second sun under its glints; Tower Ascent's sun, flare, glint and wall reflections no
   longer scale with bass / highs (rolled last); Green Core's plasma core is steady with a shoulder; Glass Eclipse's
   corona no longer follows the bass. Beat flashes (`col *= 1 + 0.03 * uPulse`) in Alpine Mirror, Archipelago and Mesa
   Pool became the house half-beat swell; Harmony Glass's bass spin nudge 0.6 → 0.15; the scene clock's rate follows a
-  ~2 s smoothed level (`VizStage.pace`) so kicks no longer surge the motion. Heart Tunnel peaks at 0.51 % in one frame.
+  ~2 s smoothed level (`VizStage.pace`) so kicks no longer surge the motion. Heart Tunnel peaks at 0.51 % in one frame (cyan ring blue channel; not touched).
 
 ## Spotify import (metadata only)
 - **What:** Library → **Spotify** lists the user's playlists (`GET /me/playlists`, 50 per page) and searches songs

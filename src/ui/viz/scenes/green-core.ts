@@ -149,7 +149,7 @@ void main() {
     }
     fil *= 2.4;
     vec3 plasma = vec3(0.49, 1.0, 0.23) * (core + fil) + vec3(0.94, 1.0, 0.88) * (core * core * 0.2 + fil * fil * 0.3);
-    plasma /= 1.0 + 0.6 * max(plasma.g - 0.7, 0.0); // a shoulder on the core only: glows wide, never a flat 255 blob
+    plasma /= 1.0 + 0.7 * max(plasma.g - 0.65, 0.0); // a shoulder on the core only: glows wide, never a flat 255 blob
     col = glass * (0.72 - 0.3 * min(core, 1.0)) + plasma;
     // filaments strike the glass: steady white where they touch
     float strike = 0.0;

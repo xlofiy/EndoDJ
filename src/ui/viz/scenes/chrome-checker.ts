@@ -96,8 +96,8 @@ float cpShadow(vec3 ro) {
 
 vec3 cpSky(vec3 ro, vec3 rd) {
   float s = max(dot(rd, sunDir()), 0.0);
-  // a crisp warm disc instead of the shared 5x one, which blew a wide flat patch out under the halo
-  vec3 col = clouds(ro, rd, aeroSky(rd, 0.0) + vec3(0.42, 0.2, 0.0) * smoothstep(0.9984, 0.9991, s));
+  // a soft warm sun instead of the shared 5x disc, which blew a wide flat patch out under the halo
+  vec3 col = clouds(ro, rd, aeroSky(rd, 0.0) + vec3(0.44, 0.21, 0.0) * pow(s, 600.0));
   float ang = acos(min(s, 1.0));
   col += vec3(1.0, 0.95, 0.85) * (pow(s, 10.0) * 0.06 + pow(s, 80.0) * 0.2) * 1.1; // big Bryce halo (steady: it is the sun)
   col += vec3(0.9, 0.95, 1.0) * exp(-pow((ang - 0.36) * 22.0, 2.0)) * 0.07; // faint 22-degree ring
