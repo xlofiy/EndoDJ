@@ -5,16 +5,35 @@
  */
 import type { App } from '../app/app';
 import { AUTOMIX_ID, native } from '../library/library';
-import { DESKTOP_REDIRECT, Spotify, SpotifyError, type SpotifyPlaylist } from '../library/spotify';
+import { DESKTOP_REDIRECT, Spotify, SpotifyError, withoutAuthParams, type SpotifyPlaylist } from '../library/spotify';
 import { buildIndex, matchSong, missingList, type LocalMatch, type MatchIndex, type SpotifySong } from '../library/spotify-match';
 import { formatDuration } from '../library/export';
-import { esc } from './library-view';
+import { esc, OVERSCAN, ROW_H } from './library-view';
+import { visibleRange } from './virtual';
 
 export const SPOTIFY_VIEW = '__spotify__';
 
 /** Where Spotify sends the browser back to: this page (never "localhost", which Spotify rejects). */
 function redirectUri(): string {
   return native ? DESKTOP_REDIRECT : `${location.origin}${location.pathname}`;
+}
+
+/** the login exchange started on page load (browser build), awaited by the view for its message */
+let redirectDone: Promise<void> | null = null;
+
+/**
+ * Browser build, on page load (before "Start EndoDJ"): Spotify redirected back here with a single-use code. Take it
+ * out of the address bar at once and exchange it now, while it is fresh; a stale one (no login pending) is just removed.
+ */
+export function finishSpotifyRedirect(): void {
+  const rest = withoutAuthParams(location.search);
+  if (rest === null || native) return;
+  const search = location.search;
+  history.replaceState(null, '', `${location.pathname}${rest}${location.hash}`);
+  const api = new Spotify(localStorage, sessionStorage);
+  if (!api.hasPendingRedirect(search)) return;
+  redirectDone = api.finishAuth(search);
+  redirectDone.catch(() => {}); // reported by the view once the app has started
 }
 
 export class SpotifyView {
@@ -34,6 +53,9 @@ export class SpotifyView {
   private lastMatch = 0;
   private timer = 0;
   private html = '';
+  /** rows rendered for this window and match state ('' = render again) */
+  private rowsKey = '';
+  private matchVersion = 0;
 
   constructor(
     private app: App,
@@ -49,11 +71,13 @@ export class SpotifyView {
   /** Browser build: finish a login when Spotify redirected back to this page. */
   async init(): Promise<void> {
     this.app.library.on(() => (this.dirty = true));
-    if (!this.api.hasPendingRedirect(location.search)) return;
-    const search = location.search;
-    history.replaceState(null, '', location.pathname); // the code is single-use: never leave it in the address bar
+    // virtual scrolling of the song table (long playlists): re-render the visible rows on scroll / resize
+    this.root.addEventListener('scroll', () => this.renderRows(), { passive: true });
+    new ResizeObserver(() => this.renderRows()).observe(this.root);
+    if (!redirectDone) return;
     try {
-      await this.api.finishAuth(search);
+      await redirectDone;
+      redirectDone = null;
       this.toast('Connected to Spotify.');
       this.open();
     } catch (e) {
@@ -73,6 +97,7 @@ export class SpotifyView {
     this.dirty = false;
     this.lastMatch = Date.now();
     this.matches = this.songs.map((s) => matchSong(s, this.index!));
+    this.matchVersion++;
   }
 
   private async loadPlaylists(): Promise<void> {
@@ -160,20 +185,6 @@ export class SpotifyView {
     }
     const src = this.source;
     const found = this.matches.filter(Boolean).length;
-    const lib = this.app.library;
-    const row = (s: SpotifySong, i: number) => {
-      const m = this.matches[i];
-      const rec = m ? lib.tracks.get(m.id) : undefined;
-      return `<tr class="${rec ? '' : 'missing'}">
-        <td class="num">${i + 1 + (src?.kind === 'search' ? src.offset : 0)}</td>
-        <td>${s.url.startsWith('https://open.spotify.com/') ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="Open in Spotify">${esc(s.name)}</a>` : esc(s.name)}<span class="muted"> · ${esc(s.artists.join(', '))}</span></td>
-        <td class="num">${s.durationMs ? formatDuration(s.durationMs / 1000) : ''}</td>
-        <td>${
-          rec
-            ? `<span title="${esc(rec.fileName)}">${esc(rec.artist ? `${rec.artist} – ${rec.title}` : rec.title)}</span> <span class="sp-conf" title="Match confidence">${Math.round(m!.confidence * 100)} %</span>`
-            : '<span class="sp-missing">missing</span>'
-        }</td></tr>`;
-    };
     const pager =
       src?.kind === 'search'
         ? `<button id="sp-prev" ${src.offset ? '' : 'disabled'}>◂ Previous</button><span class="muted">${src.offset + 1}–${src.offset + this.songs.length} of ${src.total}</span><button id="sp-next" ${src.offset + 10 < Math.min(src.total, 1000) ? '' : 'disabled'}>Next ▸</button>`
@@ -199,14 +210,16 @@ export class SpotifyView {
               <button id="sp-copy" ${found < this.songs.length ? '' : 'disabled'}>Copy missing list</button>
               ${pager}
             </div>
-            <table class="sp-table"><thead><tr><th scope="col">#</th><th scope="col">Spotify song</th><th scope="col">Length</th><th scope="col">Your file</th></tr></thead>
-            <tbody>${this.songs.map(row).join('')}</tbody></table>`
+            <table class="sp-table"><thead><tr><th scope="col" style="width:52px">#</th><th scope="col">Spotify song</th><th scope="col" style="width:64px">Length</th><th scope="col" style="width:40%">Your file</th></tr></thead>
+            <tbody id="sp-rows"><tr class="spacer"><td colspan="4" style="height:${this.songs.length * ROW_H}px"></td></tr></tbody></table>`
           : ''
       }
       <p class="note">Song and playlist names from <b>Spotify</b>. EndoDJ only reads names and lengths to find your own files — it never plays, records or analyses Spotify audio.</p>`;
-    if (html === this.html) return; // library re-renders often: keep the DOM (focus, scroll) when nothing changed
+    if (html === this.html) return this.renderRows(); // library re-renders often: keep the DOM (focus, scroll) when nothing changed
     this.html = html;
     root.innerHTML = html;
+    this.rowsKey = '';
+    this.renderRows();
     const sel = root.querySelector<HTMLSelectElement>('#sp-playlist')!;
     sel.onchange = () => {
       const p = this.playlists?.find((x) => x.id === sel.value);
@@ -225,6 +238,38 @@ export class SpotifyView {
         () => this.toast('Could not copy to the clipboard.', true),
       );
     });
+  }
+
+  /** Only the rows in (and around) the view: a playlist can have thousands of songs. */
+  private renderRows(): void {
+    const tbody = this.root.querySelector<HTMLElement>('#sp-rows');
+    if (!tbody || this.root.hidden) return;
+    const src = this.source;
+    const lib = this.app.library;
+    // rows start below the header blocks, which scroll with them
+    const top = this.root.getBoundingClientRect().top - tbody.getBoundingClientRect().top;
+    const n = this.songs.length;
+    const [first, last] = visibleRange(top, this.root.clientHeight || 400, n, ROW_H, OVERSCAN);
+    const key = `${first}:${last}:${n}:${this.matchVersion}`;
+    if (key === this.rowsKey) return;
+    this.rowsKey = key;
+    const row = (s: SpotifySong, i: number) => {
+      const m = this.matches[i];
+      const rec = m ? lib.tracks.get(m.id) : undefined;
+      return `<tr class="${rec ? '' : 'missing'}">
+        <td class="num">${i + 1 + (src?.kind === 'search' ? src.offset : 0)}</td>
+        <td>${s.url.startsWith('https://open.spotify.com/') ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="Open in Spotify">${esc(s.name)}</a>` : esc(s.name)}<span class="muted"> · ${esc(s.artists.join(', '))}</span></td>
+        <td class="num">${s.durationMs ? formatDuration(s.durationMs / 1000) : ''}</td>
+        <td>${
+          rec
+            ? `<span title="${esc(rec.fileName)}">${esc(rec.artist ? `${rec.artist} – ${rec.title}` : rec.title)}</span> <span class="sp-conf" title="Match confidence">${Math.round(m!.confidence * 100)} %</span>`
+            : '<span class="sp-missing">missing</span>'
+        }</td></tr>`;
+    };
+    const parts = [`<tr class="spacer"><td colspan="4" style="height:${first * ROW_H}px"></td></tr>`];
+    for (let i = first; i < last; i++) parts.push(row(this.songs[i], i));
+    parts.push(`<tr class="spacer"><td colspan="4" style="height:${(n - last) * ROW_H}px"></td></tr>`);
+    tbody.innerHTML = parts.join('');
   }
 
   private matchedIds(): string[] {

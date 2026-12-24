@@ -15,7 +15,7 @@ import {
   crossfaderGains,
   eqKnobToDb,
   faderToGain,
-  filterKnob,
+  filterNodeSetting,
   trimKnobToGain,
   type CrossfaderCurve,
 } from './mixmath';
@@ -52,7 +52,8 @@ export class ChannelStrip {
     this.high.type = 'highshelf';
     this.high.frequency.value = 3500;
     this.filter = ctx.createBiquadFilter();
-    this.filter.type = 'allpass';
+    this.filter.type = 'lowpass'; // at Nyquist: a pass-through (see filterNodeSetting)
+    this.filter.frequency.value = ctx.sampleRate / 2;
     this.fxIn = ctx.createGain();
     this.fxOut = ctx.createGain();
     this.fader = ctx.createGain();
@@ -89,16 +90,14 @@ export class ChannelStrip {
     const t = this.ctx.currentTime;
     const v = this.values;
     this.trim.gain.setTargetAtTime(trimKnobToGain(v.trim), t, 0.01);
-    const f = filterKnob(v.filter);
-    if (f.type === 'off') {
-      this.filter.type = 'allpass';
-      this.filter.frequency.setTargetAtTime(20000, t, 0.01);
-      this.filter.Q.setTargetAtTime(0.0001, t, 0.01);
-    } else {
+    const f = filterNodeSetting(v.filter, this.filter.type === 'highpass' ? 'highpass' : 'lowpass', this.ctx.sampleRate / 2);
+    if (f.from !== undefined) {
       this.filter.type = f.type;
-      this.filter.frequency.setTargetAtTime(f.frequency, t, 0.01);
-      this.filter.Q.setTargetAtTime(f.q, t, 0.01);
+      this.filter.frequency.cancelScheduledValues(t);
+      this.filter.frequency.setValueAtTime(f.from, t);
     }
+    this.filter.frequency.setTargetAtTime(f.frequency, t, 0.01);
+    this.filter.Q.setTargetAtTime(f.q, t, 0.01);
     this.fader.gain.setTargetAtTime(faderToGain(v.volume), t, 0.01);
     this.pfl.gain.setTargetAtTime(v.pfl ? 1 : 0, t, 0.01);
   }
@@ -210,7 +209,8 @@ export class AudioEngine {
   readonly masterFxIn: GainNode;
   readonly masterFxOut: GainNode;
   readonly masterGain: GainNode;
-  readonly limiter: DynamicsCompressorNode;
+  /** the master chain's last node (limiter output) */
+  readonly limiter: AudioNode;
   readonly masterMeter: AnalyserNode;
   private recordDest: MediaStreamAudioDestinationNode;
   private recorder: MediaRecorder | null = null;
@@ -235,19 +235,15 @@ export class AudioEngine {
     this.masterFxIn = ctx.createGain();
     this.masterFxOut = ctx.createGain();
     this.masterGain = ctx.createGain();
-    this.limiter = ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -1;
-    this.limiter.knee.value = 0;
-    this.limiter.ratio.value = 20;
-    this.limiter.attack.value = 0.002;
-    this.limiter.release.value = 0.1;
+    const lim = createLimiter(ctx);
+    this.limiter = lim.output;
     this.masterMeter = ctx.createAnalyser();
     this.masterMeter.fftSize = 1024;
     this.recordDest = ctx.createMediaStreamDestination();
 
     this.masterBus.connect(this.masterFxIn);
     this.masterFxIn.connect(this.masterFxOut);
-    this.masterFxOut.connect(this.masterGain).connect(this.limiter);
+    this.masterFxOut.connect(this.masterGain).connect(lim.input);
     this.limiter.connect(this.masterMeter);
     this.limiter.connect(this.recordDest);
   }
@@ -286,13 +282,37 @@ export class AudioEngine {
     this.applyCrossfader();
   }
 
+  private glideUntil = 0;
+
+  /**
+   * Automix: a straight glide to `x` over `sec`. Its 100 ms tick through the 5 ms smoother made a staircase (zipper
+   * 52 dB above a smooth move); gliding to where the blend will be at the next tick follows the curve. Keeps moves scheduled later.
+   */
+  glideCrossfader(x: number, sec: number): void {
+    const t = this.ctx.currentTime;
+    // chained glides continue from the last one's end; otherwise start from where the fader is (a ramp starts at the previous event)
+    const from = this.glideUntil < t - 0.05 ? crossfaderGains(this.crossfader, this.crossfaderCurve) : null;
+    const gains = crossfaderGains(x, this.crossfaderCurve);
+    this.crossfader = x;
+    this.glideUntil = t + sec;
+    for (let i = 0; i < 2; i++) {
+      const g = this.strips[i]?.xfade.gain;
+      if (!g) continue;
+      if (from) g.setValueAtTime(from[i], t);
+      g.linearRampToValueAtTime(gains[i], t + sec);
+    }
+  }
+
   private applyCrossfader(at?: number): void {
     const gains = crossfaderGains(this.crossfader, this.crossfaderCurve);
-    const t = at ?? this.ctx.currentTime;
+    const now = this.ctx.currentTime;
+    const t = at ?? now;
     for (let i = 0; i < 2; i++) {
       const g = this.strips[i]?.xfade.gain;
       if (!g) continue;
       if (at !== undefined) g.cancelScheduledValues(t);
+      // a pending glide's end point would override this move: stop it where it is
+      else if (this.glideUntil > now) g.cancelAndHoldAtTime(now);
       g.setTargetAtTime(gains[i], t, 0.005);
     }
   }
@@ -461,6 +481,20 @@ export class AudioEngine {
   otherDeck(d: Deck): Deck {
     return this.decks[d.index === 0 ? 1 : 0];
   }
+}
+
+/** Master dynamics: compressor, then look-ahead peak limiter at -1 dBFS (also built on an OfflineAudioContext to measure it). */
+export function createLimiter(ctx: BaseAudioContext): { input: AudioNode; output: AudioNode } {
+  const c = ctx.createDynamicsCompressor();
+  c.threshold.value = -1;
+  c.knee.value = 0;
+  c.ratio.value = 20;
+  c.attack.value = 0.002;
+  c.release.value = 0.1;
+  // the compressor shapes the level; the look-ahead limiter (worklet module loaded in create) guarantees the ceiling
+  const lim = new AudioWorkletNode(ctx, 'endodj-limiter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
+  c.connect(lim);
+  return { input: c, output: lim };
 }
 
 /** RMS level 0..1 of an analyser (for VU meters). */

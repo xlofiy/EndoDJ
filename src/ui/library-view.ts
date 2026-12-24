@@ -13,6 +13,7 @@ import { folderTree, inFolder, type Folder } from '../library/folders';
 import { isFiltering, matchesFilter, NO_FILTER, type TrackFilter } from '../library/filters';
 import { keyName } from '../audio/key';
 import { SpotifyView, SPOTIFY_VIEW } from './spotify-view';
+import { visibleRange } from './virtual';
 
 export const LOOPLAB_VIEW = '__looplab__';
 /** view id prefix for a music sub-folder */
@@ -28,8 +29,8 @@ function loopRecord(id: string): TrackRecord | undefined {
   return { id, fileName: def.name, title: def.name, artist: `${def.genre} · Loop Lab layer over the next mix`, bpm: def.bpm, key: def.key, duration: length, playCount: 0, path: '' } as TrackRecord;
 }
 const MY_LOOPS_NAME = 'My Loops';
-const ROW_H = 26;
-const OVERSCAN = 12;
+export const ROW_H = 26;
+export const OVERSCAN = 12;
 
 const GENRE_COLORS: Record<Genre, string> = {
   EDM: '#0d8fd6',
@@ -567,7 +568,8 @@ export class LibraryView {
 
   /** Automix on: a fresh start puts the first two queued tracks on A and B. */
   private async startAutomix(): Promise<void> {
-    if (!(await this.app.automix.startQueue())) this.toast('The Automix queue is empty. Add tracks with Q, or build an Auto-set.', true);
+    // items left: a load error stopped it (Automix said why)
+    if (!(await this.app.automix.startQueue()) && !this.app.library.queueRemaining(AUTOMIX_ID)) this.toast('The Automix queue is empty. Add tracks with Q, or build an Auto-set.', true);
   }
 
   private async saveSet(): Promise<void> {
@@ -766,8 +768,7 @@ export class LibraryView {
     const n = this.rows.length;
     const top = this.wrap.scrollTop;
     const viewH = this.wrap.clientHeight || 400;
-    const first = Math.max(0, Math.floor(top / ROW_H) - OVERSCAN);
-    const last = Math.min(n, Math.ceil((top + viewH) / ROW_H) + OVERSCAN);
+    const [first, last] = visibleRange(top, viewH, n, ROW_H, OVERSCAN);
     const key = `${first}:${last}:${n}`;
     if (!force && key === this.renderedRange) return;
     this.renderedRange = key;

@@ -107,6 +107,16 @@ describe('Spotify PKCE login', () => {
     expect(sp.hasPendingRedirect('?visuals=1')).toBe(false);
   });
 
+  it('strips only the login answer from the address bar', async () => {
+    const { withoutAuthParams } = await import('../src/library/spotify');
+    expect(withoutAuthParams('?code=abc&state=xyz')).toBe('');
+    expect(withoutAuthParams('?error=access_denied&state=xyz')).toBe('');
+    expect(withoutAuthParams('?foo=1&code=abc&state=xyz')).toBe('?foo=1');
+    expect(withoutAuthParams('?visuals=1')).toBeNull();
+    expect(withoutAuthParams('?code=abc')).toBeNull(); // not Spotify's answer (no state)
+    expect(withoutAuthParams('')).toBeNull();
+  });
+
   it('Disconnect clears the tokens; a new Client ID too', async () => {
     const { sp, store } = await connected();
     sp.disconnect();

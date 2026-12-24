@@ -113,9 +113,11 @@ export function blendPosition(t: number, style: 'fade' | 'layer', energy: MixEne
 /**
  * Where to count a late start from (leader track time): the planned mix point, moved on by whole 8-bar phrases so the
  * incoming track starts at most a phrase into its intro, bars and phrases still aligned ("From the top" near a track's end
- * would otherwise start the next one minutes in).
+ * would otherwise start the next one minutes in). `ratio`: incoming beats per leader beat (`syncRatio`).
  */
-export function lateCue(leader: Grid, planStart: number, leaderAt: number): number {
+export function lateCue(leader: Grid, planStart: number, leaderAt: number, ratio = 1): number {
+  // in half time (ratio ½) an incoming phrase spans two leader phrases: step by those, or it lands mid-phrase
+  const step = ratio < 1 ? 32 / ratio : 32;
   const late = beatAt(leader, leaderAt) - beatAt(leader, planStart);
-  return late > 32 ? timeOfBeat(leader, beatAt(leader, planStart) + 32 * Math.floor(late / 32)) : planStart;
+  return late > step ? timeOfBeat(leader, beatAt(leader, planStart) + step * Math.floor(late / step)) : planStart;
 }

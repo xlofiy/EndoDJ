@@ -8,7 +8,7 @@
  */
 import type { Deck } from '../audio/deck';
 import { keyName } from '../audio/key';
-import { anchorGrid, beatAt, followerStart, syncRatio, syncTempo, timeOfBeat } from '../audio/mixmath';
+import { anchorBars, beatAt, followerStart, syncRatio, syncTempo, timeOfBeat } from '../audio/mixmath';
 import { firstSound } from '../audio/waveform';
 import { detectSections } from '../audio/sections';
 import { findLoop } from '../loops/catalog';
@@ -42,6 +42,8 @@ const START_AHEAD = 1;
 const MIN_LEAD = 0.06;
 /** Aggressive: the bass swap is scheduled this far (s) ahead on the audio clock, more than a long UI-thread stall */
 const SWAP_AHEAD = 1.5;
+/** the tick interval (s) */
+const TICK = 0.1;
 
 export class Automix {
   enabled = false;
@@ -85,7 +87,7 @@ export class Automix {
     const s = this.settings;
     const bpm = from.grid?.bpm ?? 0;
     const len = s.style === 'layer' && bpm > 0 ? (s.blendBars * 240) / bpm : s.fadeSeconds * Math.abs(from.tempoFactor);
-    const key = `${from.track?.id}|${to.track?.id}|${s.style}|${len.toFixed(2)}|${from.grid?.firstBeat}|${s.energy}|${to.grid?.firstBeat}|${s.energy === 'aggressive' && !to.waveform}`;
+    const key = `${from.track?.id}|${to.track?.id}|${s.style}|${len.toFixed(2)}|${from.grid?.bpm}|${to.grid?.bpm}|${from.grid?.firstBeat}|${s.energy}|${to.grid?.firstBeat}|${s.energy === 'aggressive' && !to.waveform}`;
     const aggressive = s.energy === 'aggressive' && from.grid && to.grid;
     // Aggressive mixes mid-track: seeked past the plan by more than a beat, re-plan onto the next phrase
     const late = aggressive && this.plan && !to.playing && from.time > this.plan.start + 60 / bpm;
@@ -104,7 +106,7 @@ export class Automix {
   }
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (on && this.timer === null) this.timer = window.setInterval(() => void this.tick(), 100);
+    if (on && this.timer === null) this.timer = window.setInterval(() => this.safeTick(), TICK * 1000);
     if (!on && this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
@@ -112,8 +114,13 @@ export class Automix {
       this.plan = null;
       this.stopLayer();
     }
-    if (on) void this.tick();
+    if (on) this.safeTick();
     this.onChange?.();
+  }
+
+  /** a failing tick (e.g. storage errors) must not become an unhandled rejection every 100 ms */
+  private safeTick(): void {
+    this.tick().catch((e: unknown) => console.error('Automix:', e));
   }
 
   /**
@@ -179,10 +186,19 @@ export class Automix {
           layer = id.slice(LOOP_PREFIX.length);
           continue;
         }
-        if (await this.app.loadTrack(deck.index, id)) {
+        let ok: boolean;
+        try {
+          ok = await this.app.loadTrack(deck.index, id);
+        } catch (e) {
+          // not a bad file (those return false): stop Automix rather than run through the whole queue, one item per tick
+          this.app.toast(`Automix stopped: could not load the next track: ${(e as Error).message}`, true);
+          this.setEnabled(false);
+          return false;
+        }
+        if (ok) {
           this.cued[deck.index] = id;
-          // cue on the beat where the music starts (grids analysed before they were anchored there start inside a silent lead-in)
-          if (deck.grid) deck.seek(deck.waveform ? anchorGrid(deck.grid, firstSound(deck.waveform)).firstBeat : deck.grid.firstBeat);
+          // cue on the downbeat where the music starts (a hand-edited grid's first beat may be bars before it; never off its downbeats)
+          if (deck.grid) deck.seek(deck.waveform ? anchorBars(deck.grid, firstSound(deck.waveform)).firstBeat : deck.grid.firstBeat);
           this.layers[deck.index] = layer;
           return true;
         }
@@ -270,8 +286,13 @@ export class Automix {
         if (eng.ctx.currentTime > tr.alignFrom + 2) tr.alignFrom = null;
       }
       // after the slam (scheduled on the audio clock) the fader stays on the incoming side
-      if (tr.slamAt !== null && eng.ctx.currentTime >= tr.slamAt) eng.setCrossfader(target);
-      else eng.setCrossfader(startX + (target - startX) * blendPosition(t, this.settings.style, tr.swapAt === null ? 'calm' : 'aggressive'));
+      const now = eng.ctx.currentTime;
+      if (tr.slamAt !== null && now >= tr.slamAt) eng.setCrossfader(target);
+      else if (tr.slamAt === null || now + TICK < tr.slamAt) {
+        // glide to where the blend will be at the next tick (no glide may run into the slam)
+        const next = (from.time + TICK * Math.abs(from.tempoFactor) - start) / Math.max(0.1, end - start);
+        eng.glideCrossfader(startX + (target - startX) * blendPosition(next, this.settings.style, tr.swapAt === null ? 'calm' : 'aggressive'), TICK);
+      }
       if (tr.swapAt !== null && !tr.swapped) {
         // Aggressive: swap on the planned downbeat (the incoming drop); a timer, as the 100 ms tick would land late
         // the EQ acts on what is heard: count to the swap in heard time (the key shifter delays a deck by up to ~40 ms)
@@ -319,6 +340,7 @@ export class Automix {
       const deck = a.loaded && a.time < a.duration - 1 ? a : b.loaded && b.time < b.duration - 1 ? b : null;
       const target = deck ?? a;
       if (!deck && !(await this.loadNext(target))) {
+        if (!this.enabled) return; // stopped by a load error (already said)
         this.app.toast('Automix: end of the queue. Add tracks, build an Auto-set, or press "From the top".');
         this.setEnabled(false);
         return;
@@ -341,6 +363,16 @@ export class Automix {
       this.cued[to.index] = null;
       const q = this.app.library.playlist(AUTOMIX_ID);
       if (q && isLastTaken(q.trackIds, q.cursor ?? 0, cued)) await this.app.library.setCursor(AUTOMIX_ID, (q.cursor ?? 0) - 1);
+    } else if (cued && to.track?.id === cued && !to.playing && to.time < to.duration - 1) {
+      // the DJ removed the cued track from the queue (or the library), or moved it later: cue what is next instead
+      const q = this.app.library.playlist(AUTOMIX_ID);
+      if (q && !isLastTaken(q.trackIds, q.cursor ?? 0, cued)) {
+        this.cued[to.index] = null;
+        this.plan = null;
+        this.planKey = '';
+        if (!(this.queueLength() > 0 && (await this.loadNext(to)))) to.unload();
+        return;
+      }
     }
     if (!to.loaded || to.time >= to.duration - 1) {
       this.plan = null;
@@ -374,7 +406,7 @@ export class Automix {
         const at = now + Math.max(MIN_LEAD, (plan.start - from.audibleTimeAt(now)) / tf);
         // its cue (first beat, or Aggressive's cueIn) meets the plan start; late by d beats, it starts d beats in (× half / double time)
         const ratio = syncRatio(to.grid.bpm, from.effectiveBpm);
-        to.playAt(at, followerStart(from.grid, lateCue(from.grid, plan.start, from.audibleTimeAt(at)), from.audibleTimeAt(at), to.grid, to.time, ratio));
+        to.playAt(at, followerStart(from.grid, lateCue(from.grid, plan.start, from.audibleTimeAt(at), ratio), from.audibleTimeAt(at), to.grid, to.time, ratio));
       } else to.play();
     }
     // started by hand without SYNC: beat-match it (the blend runs ~30 s); the phase once the worklet reports the new tempo and key-shifter delay
