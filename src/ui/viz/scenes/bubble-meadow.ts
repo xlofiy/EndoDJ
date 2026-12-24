@@ -47,9 +47,9 @@ vec4 bmBubble(int i, vec3 camP, vec3 w, out float fade) {
   float gen = floor(tt / life); // each new life starts somewhere else
   float kx = fract(gen * 0.61803 + fi * 0.38197 + k3 * 3.7);
   fade = smoothstep(0.0, 2.5, y) * smoothstep(life, life - 2.0, y);
-  float r = (0.22 + 0.75 * k * k) * (1.0 + 0.3 * uBass) + 0.03 * bmSw * k;
+  float r = (0.3 + 1.1 * k * k) * (1.0 + 0.3 * uBass) + 0.03 * bmSw * k;
   float gust = 0.3 * bmSw * (k2 - 0.5); // a soft puff of wind with each beat
-  vec3 c = vec3((kx - 0.5) * 14.0 + w.x * 1.2 + y * 0.35 + gust, -1.2 + y * 0.55 + w.y * 0.25, 4.0 + k2 * 13.0 + w.z * 0.8);
+  vec3 c = vec3((kx - 0.5) * 12.0 + w.x * 1.2 + y * 0.35 + gust, -1.2 + y * 0.6 + w.y * 0.25, 3.5 + k2 * 12.0 + w.z * 0.8);
   return vec4(camP + c, r);
 }
 vec3 bmEnv(vec3 r) {
@@ -66,10 +66,10 @@ void main() {
   bmSw = 0.5 - 0.5 * cos(6.2832 * max(-log(max(uPulse, 0.002)) / 5.0, 0.0));
   vec3 camP = vec3(uTime * 0.6, 0.0, uTime * 0.4);
   vec3 ro = camP;
-  ro.y = bmHill(ro.xz) + 1.7;
-  camP.y = ro.y;
-  vec3 ta = ro + vec3(sin(uTime * 0.05) * 2.5 + 1.5, 0.7 + 0.4 * sin(uTime * 0.07), 10.0);
-  vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.5));
+  ro.y = bmHill(ro.xz) + 0.75; // down in the grass: the bubbles float overhead against the sky
+  camP.y = ro.y + 0.4;
+  vec3 ta = ro + vec3(sin(uTime * 0.05) * 2.5 + 1.5, 2.3 + 0.5 * sin(uTime * 0.07), 10.0);
+  vec3 rd = lookAt(ro, ta) * normalize(vec3(q, 1.2));
   vec3 col;
   // meadow heightfield (never above y 4.5)
   float d = 0.3, tG = 1e9;
@@ -83,13 +83,23 @@ void main() {
     }
     if (tG > 1e8 && rd.y < 0.0) tG = 300.0; // past 150 or out of steps: distant meadow lost in the haze
   }
-  col = tG < 1e8 ? bmGround(ro + rd * tG, tG) : clouds(ro, rd, aeroSky(rd));
+  if (tG < 299.0) col = bmGround(ro + rd * tG, tG);
+  else if (tG < 1e8) col = mix(vec3(0.36, 0.66, 0.5), vec3(0.55, 0.78, 0.82), smoothstep(-0.03, 0.0, rd.y)); // the far meadow meets the near ridge
+  else {
+    col = clouds(ro, rd, aeroSky(rd));
+    // far blue-green downs on the horizon, two ridges, the further one paler
+    float az = atan(rd.x, rd.z);
+    float r1 = 0.03 + 0.035 * (0.5 + 0.5 * sin(az * 3.0 + 1.0)) + 0.015 * noise(vec2(az * 9.0, 0.0));
+    float r2 = 0.012 + 0.03 * (0.5 + 0.5 * sin(az * 5.0 - 0.7)) + 0.01 * noise(vec2(az * 14.0, 3.0));
+    col = mix(col, vec3(0.55, 0.78, 0.82), smoothstep(r1 + 0.002, r1 - 0.002, rd.y) * 0.85);
+    col = mix(col, vec3(0.36, 0.66, 0.5), smoothstep(r2 + 0.002, r2 - 0.002, rd.y) * 0.9);
+  }
   // soap bubbles, composited over what is behind them
   vec3 sd = sunDir();
   // the three wobble phases as unit vectors, turned by a fixed step per bubble
   vec2 w1 = vec2(cos(uTime * 0.31), sin(uTime * 0.31)), w2 = vec2(cos(uTime * 0.7), sin(uTime * 0.7)), w3 = vec2(cos(uTime * 0.23), sin(uTime * 0.23));
   const mat2 R21 = mat2(-0.50485, 0.86321, -0.86321, -0.50485), R1 = mat2(0.54030, 0.84147, -0.84147, 0.54030); // turn by 2.1 rad, 1 rad
-  for (int i = 0; i < 7; i++) { // 7 bubbles: each costs every pixel its position maths
+  for (int i = 0; i < 9; i++) { // 9 bubbles: each costs every pixel its position maths
     float fade;
     vec4 b = bmBubble(i, camP, vec3(w1.y, w2.y, w3.x), fade);
     w1 = R21 * w1; w2 = R1 * w2; w3 = R1 * w3;
