@@ -359,9 +359,19 @@ These are the contract between MIDI, keyboard and UI (`App.handleControl`).
   `verified: false` (**none tested on hardware**), and the port-name patterns are guesses (each must match
   one board only, see `tests/presets.test.ts`). Lists exist but are not yet mapped: DDJ-REV5, DDJ-REV7 (Serato
   layouts), DDJ-XP2 (pads only). No list found for FLX6-GT, SB2, RB, SR2, 1000SRT, FLX5, WEGO4, RR, RZ, RX,
-  SZ2 or RZX. Other brands: no official MIDI table found yet (Hercules' DJControl Compact
-  page support.hercules.com/?p=138 is blocked by the sandbox proxy; Numark, Inpulse and Roland DJ searches
-  found only Mixxx/Serato material). Never copy Mixxx or other GPL mappings.
+  SZ2 or RZX. Never copy Mixxx or other GPL mappings.
+- **Other brands: no preset yet**, because the sandbox cannot fetch the manufacturers' files (checked
+  2026-12). Hercules: support.hercules.com is allowlisted but answers a Cloudflare JS challenge (403) to
+  scripted clients; the PDFs themselves live on ts.hercules.com (not allowlisted), e.g.
+  `https://ts.hercules.com/download/sound/manuals/DJC_Inpulse200/DJControlInpulse200_MIDI_Commands_V_1_0.pdf`
+  ("List of MIDI commands", Guillemot) and `.../DJC_Compact/DJC_Compact_MIDI_Mapping.pdf`; Inpulse 300 / 500
+  list "MIDI Commands" PDFs on their support.hercules.com/en/product/... pages. Roland lists a "DJ-707M MIDI
+  Implementation Chart" under roland.com/us/support/by_product/dj-707m/owners_manuals/ (www.roland.com not
+  allowlisted). Reloop hosts a Mixtour MIDI map at www.reloop.com/media/custom/upload/Reloop-Mixtour_MIDI-Map.pdf
+  (not allowlisted). NI: the Kontrol X1 manual has a "Default MIDI Mapping Table" appendix (native-instruments.com,
+  not allowlisted). Denon DJ: the MC4000 owner's manual has a "MIDI Commands" section (only found on manual
+  mirrors; fetch it from denondj.com). Numark, Behringer CMD, Rane, Akai (DJ boards): searches found only quickstart guides or
+  Mixxx/VirtualDJ material, no manufacturer MIDI table. Allow ts.hercules.com (etc.) to add these as presets.
 - One controller at a time (native bridge and Web MIDI both open a single input).
 
 ## Design rules
