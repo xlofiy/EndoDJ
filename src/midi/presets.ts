@@ -2,12 +2,12 @@
  * Built-in controller presets, picked by MIDI port name. Unknown boards start empty: MIDI Learn.
  *
  * Rule: a preset is only added from the manufacturer's official MIDI implementation document,
- * recorded in `source` (and in docs/HANDOFF.md). The Pioneer/AlphaTheta "List of MIDI Messages"
- * PDFs live on support.pioneerdj.com / support.alphatheta.com, which the build environment cannot
- * reach, so no further presets were added yet — numbers recalled or copied from GPL mappings are not allowed.
+ * recorded in `source` (and in docs/HANDOFF.md) — numbers recalled or copied from GPL mappings are not allowed.
+ * Port-name patterns are assumptions (the lists do not give port names); each must match one board only.
  */
 import type { MidiBinding } from './mapping';
 import { DDJ_FLX2_NAME_PATTERN, ddjFlx2Bindings } from './ddj-flx2';
+import { DDJ_200, DDJ_400, DDJ_FLX4, DDJ_REV1, DDJ_SB3, pioneerBindings, type PioneerSpec } from './pioneer';
 
 export interface ControllerPreset {
   id: string;
@@ -30,7 +30,16 @@ export const PRESETS: ControllerPreset[] = [
     source: 'Controls: DDJ-FLX2 manual DRI1917A (AlphaTheta). MIDI numbers: Pioneer family pattern, not the official MIDI list.',
     verified: false,
   },
+  pioneer('ddj-flx4', 'Pioneer DJ DDJ-FLX4', /DDJ-?FLX4(?!\d)/i, DDJ_FLX4),
+  pioneer('ddj-400', 'Pioneer DJ DDJ-400', /DDJ-?400(?!\d)/i, DDJ_400),
+  pioneer('ddj-200', 'Pioneer DJ DDJ-200', /DDJ-?200(?!\d)/i, DDJ_200),
+  pioneer('ddj-rev1', 'Pioneer DJ DDJ-REV1', /DDJ-?REV1(?!\d)/i, DDJ_REV1),
+  pioneer('ddj-sb3', 'Pioneer DJ DDJ-SB3', /DDJ-?SB3/i, DDJ_SB3),
 ];
+
+function pioneer(id: string, name: string, pattern: RegExp, board: { source: string; spec: PioneerSpec }): ControllerPreset {
+  return { id, name, pattern, bindings: () => pioneerBindings(board.spec), source: board.source, verified: false };
+}
 
 export function presetFor(portName: string | undefined): ControllerPreset | null {
   return (portName && PRESETS.find((p) => p.pattern.test(portName))) || null;
