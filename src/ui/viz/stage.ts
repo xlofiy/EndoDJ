@@ -31,6 +31,8 @@ export class VizStage {
   off: readonly string[] = [];
   private frame: VizFrame;
   private lastBeat = -1;
+  /** the level, smoothed over ~2 s: the scene clock's rate follows it */
+  private pace = 0;
   /** the layer on screen, and the one fading in (during a crossfade) */
   private front: Layer;
   private back: Layer;
@@ -119,8 +121,9 @@ export class VizStage {
     f.onBeat = !!beat && beat.beat !== this.lastBeat;
     if (beat) this.lastBeat = beat.beat;
     f.dt = dt;
-    // scenes move a little faster with the energy of the music: they "breathe" with it
-    f.t += dt * (this.calm ? 0.7 : 0.85 + f.bands.level * 0.5);
+    // scenes move a little faster with the energy of the music, eased so each kick does not surge the motion
+    this.pace += (f.bands.level - this.pace) * Math.min(1, dt / 2);
+    f.t += dt * (this.calm ? 0.7 : 0.85 + this.pace * 0.5);
     f.hue = (f.hue + dt * (this.calm ? 2 : 4 + f.bands.high * 30)) % 360;
     this.adapt(cost);
     this.render(this.front, f, beat);

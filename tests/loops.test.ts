@@ -6,7 +6,8 @@ import { Canvas, echo, reverb, saw, sawBL, square, squareBL, truePeak, varispeed
 import { detectBeatGrid } from '../src/audio/bpm';
 import { camelot, detectKey, parseKey } from '../src/audio/key';
 import { syncTempo } from '../src/audio/mixmath';
-import { bpmFromName, withNameHint, GENRES, LOOPS, loopLengthSeconds, renderLoop as renderFresh, type LoopDef } from '../src/loops/catalog';
+import { loudnessDb } from '../src/audio/loudness';
+import { bpmFromName, bundledSfxGain, SFX_LOUDNESS_DB, withNameHint, GENRES, LOOPS, loopLengthSeconds, renderLoop as renderFresh, type LoopDef } from '../src/loops/catalog';
 
 const SR = 44100;
 
@@ -19,6 +20,16 @@ function renderLoop(def: LoopDef, sr: number): Float32Array[] {
 
 // rendering every loop is real DSP work: slow CI runners (Windows) need more than the 5 s default
 describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
+  it('pulls only wildly loud bundled one-shots down to the loudness target', () => {
+    const tone = (amp: number) => Float32Array.from({ length: SR }, (_, i) => amp * Math.sin(i * 0.05));
+    expect(bundledSfxGain([tone(0.1)], SR)).toBe(1); // about -23 dB: quiet files are left alone
+    expect(bundledSfxGain([tone(0.4)], SR)).toBe(1); // about -11 dB: a little loud, left alone
+    const loud = tone(0.9); // about -4 dB
+    const g = bundledSfxGain([loud], SR);
+    expect(loudnessDb([loud.map((v) => v * g)], SR)).toBeCloseTo(SFX_LOUDNESS_DB, 1);
+    expect(bundledSfxGain([tone(0.9).subarray(0, SR / 4)], SR)).toBe(1); // under one 400 ms block: unmeasured
+  });
+
   it('has unique ids and loops in every genre', () => {
     expect(new Set(LOOPS.map((l) => l.id)).size).toBe(LOOPS.length);
     for (const g of GENRES) expect(LOOPS.some((l) => l.genre === g)).toBe(true);
@@ -40,7 +51,7 @@ describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
       }
       expect(finite).toBe(true);
       expect(peak).toBeLessThanOrEqual(0.8901);
-      expect(peak).toBeGreaterThan(0.3); // not silent (squashed hardstyle / breakcore sit lowest)
+      if (def.bpm > 0) expect(peak).toBeGreaterThan(0.3); // not silent (squashed hardstyle / breakcore sit lowest)
       expect(Math.abs(dc / (2 * L.length))).toBeLessThan(0.002); // no DC offset
       expect(truePeak([L, R])).toBeLessThanOrEqual(0.951); // inter-sample peaks stay under 0 dBFS with headroom
       if (def.bpm > 0) {
@@ -51,6 +62,8 @@ describe('Loop Lab catalogue', { timeout: 30_000 }, () => {
       } else {
         // one-shots start and end silent (no click when triggered or cut)
         expect(Math.max(Math.abs(L[0]), Math.abs(R[0]), Math.abs(L[L.length - 1]), Math.abs(R[R.length - 1]))).toBeLessThan(0.002);
+        // loudness-matched FX pads: every synthesised one-shot within 3 dB of the target (was -19 … -2.4 when peak-normalised)
+        expect(Math.abs(loudnessDb([L, R], SR)! - SFX_LOUDNESS_DB)).toBeLessThanOrEqual(3);
       }
       expect(energy / L.length).toBeGreaterThan(1e-5);
       if (def.bpm > 0) {

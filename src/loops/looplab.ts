@@ -1,7 +1,7 @@
 /** Loop Lab runtime: renders (and caches) built-in loops, previews them, sends them to decks / pads. */
 import LoopWorker from './loop-worker.ts?worker';
 import type { LoopRenderRequest, LoopRenderResponse } from './loop-worker';
-import { findLoop, type LoopDef } from './catalog';
+import { bundledSfxGain, findLoop, type LoopDef } from './catalog';
 import type { AudioEngine } from '../audio/engine';
 
 export class LoopLab {
@@ -51,7 +51,14 @@ export class LoopLab {
           if (!r.ok) throw new Error(`Could not load ${file} (${r.status})`);
           return r.arrayBuffer();
         })
-        .then((data) => this.engine.ctx.decodeAudioData(data));
+        .then((data) => this.engine.ctx.decodeAudioData(data))
+        .then((buf) => {
+          if (this.def(loopId)?.kind !== 'sfx') return buf;
+          const chs = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+          const g = bundledSfxGain(chs, buf.sampleRate);
+          if (g < 1) for (const ch of chs) for (let i = 0; i < ch.length; i++) ch[i] *= g;
+          return buf;
+        });
       p.catch(() => this.cache.delete(loopId));
       this.cache.set(loopId, p);
     }

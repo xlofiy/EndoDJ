@@ -5,6 +5,7 @@
  *  - original loops and FX synthesised from code in this repository (MIT).
  * Everything is free to use in mixes, streams and releases.
  */
+import { loudnessDb } from '../audio/loudness';
 import { Canvas, biquad, clap, crush, cymbal, echo, hat, highpassCoeffs, kick, midiToHz, noise, peakingCoeffs, reverb, sawBL, snare, squareBL, sweep, synth, SVF, softClip, TAU, truePeak, varispeed, type SynthNote } from './dsp';
 
 export type Genre = 'EDM' | 'Rave' | 'Techno' | 'Eurobeat' | 'Aero' | 'Hardstyle' | 'Jersey Club' | 'Scene' | 'Breakcore' | 'Hyperpop' | 'FX' | 'DJ FX';
@@ -2458,11 +2459,13 @@ export function loopLengthSeconds(def: LoopDef): number {
 
 /** Loop loudness target (RMS dBFS) so every genre sits at the same level in the mix; matches the Aero loops. */
 export const LOOP_RMS_DB = -12.5;
+/** One-shot loudness target (gated 400 ms block loudness, the deck auto-gain's measure) so FX pads land evenly over a loop. */
+export const SFX_LOUDNESS_DB = -14;
 const CEILING = 0.89;
 
 /**
  * Shared master path: DC block, gentle mud / presence cuts, soft saturation, RMS level match (loops) or
- * peak normalise (one-shots), soft limiter, true-peak trim. Wrapping loops run each filter twice so its
+ * loudness match (one-shots), soft limiter, true-peak trim. Wrapping loops run each filter twice so its
  * state carries across the seam and the loop stays click-free.
  */
 export function masterBus(c: Canvas, def: Pick<LoopDef, 'bpm' | 'kind'>): void {
@@ -2492,9 +2495,12 @@ export function masterBus(c: Canvas, def: Pick<LoopDef, 'bpm' | 'kind'>): void {
     m = Math.max(m, Math.abs(c.L[i]), Math.abs(c.R[i]));
   }
   if (m < 1e-9) return;
-  // loops: RMS target, but never boost more than the soft limiter can hold (about +5 dB over the ceiling)
+  // RMS (loops) or gated loudness (one-shots) target, but never boost more than the soft limiter can hold (about +5 dB over the ceiling)
   const rms = Math.sqrt(e / (2 * n)) || 1e-9;
-  const k = loop ? Math.min(Math.pow(10, LOOP_RMS_DB / 20) / rms, (CEILING * 1.6) / m) : CEILING / m;
+  const lu = loop ? null : loudnessDb([c.L, c.R], c.sr); // null when shorter than one 400 ms block: peak normalise
+  const level = loop ? rms : lu === null ? 0 : Math.pow(10, lu / 20);
+  const target = Math.pow(10, (loop ? LOOP_RMS_DB : SFX_LOUDNESS_DB) / 20);
+  const k = level > 0 ? Math.min(target / level, (CEILING * 1.6) / m) : CEILING / m;
   const knee = CEILING * 0.8;
   const lim = (v: number): number => {
     v *= k;
@@ -2526,6 +2532,15 @@ export function masterBus(c: Canvas, def: Pick<LoopDef, 'bpm' | 'kind'>): void {
       c.R[n - 1 - i] *= i / fo;
     }
   }
+}
+
+/**
+ * Bundled one-shot recordings keep their encoded level; this only pulls the wildly loud ones (more than
+ * 6 dB over SFX_LOUDNESS_DB: Power Up, Foghorn) down to the target after decoding. Cut-only, so it never clips.
+ */
+export function bundledSfxGain(channels: Float32Array[], sampleRate: number): number {
+  const lu = loudnessDb(channels, sampleRate);
+  return lu === null || lu <= SFX_LOUDNESS_DB + 6 ? 1 : Math.pow(10, (SFX_LOUDNESS_DB - lu) / 20);
 }
 
 /** Render a synthesised loop to stereo channels. Beat loops wrap their tails so they repeat seamlessly. */

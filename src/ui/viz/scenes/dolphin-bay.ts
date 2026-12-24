@@ -75,10 +75,11 @@ vec3 dbPose(float bt, float k, out vec2 ang, out float u, out vec2 seed) {
   return c;
 }
 vec3 dbSky(vec3 rd) {
-  vec3 col = aeroSky(rd);
   float s = max(dot(rd, sunDir()), 0.0);
+  // a soft warm sun instead of the shared 5x disc, which blew a wide flat patch out under the flare
+  vec3 col = aeroSky(rd, 0.0) + vec3(0.5, 0.34, 0.0) * pow(s, 600.0); // warm, little blue (the sky round it already fills blue); peaks only at the centre
   col += vec3(0.12, 0.05, -0.06) * exp(-max(rd.y, 0.0) * 12.0) * pow(s, 3.0); // golden horizon under the sun
-  col += vec3(1.0, 0.6, 0.25) * pow(s, 40.0) * 0.3; // warm glow around the sun
+  col += vec3(1.0, 0.6, 0.25) * pow(s, 40.0) * 0.12; // warm glow around the sun
   // a hazy green island on the horizon, to the right of the sun
   float az = atan(rd.x, rd.z);
   float ih = (0.045 * exp(-pow((az - 0.25) * 5.0, 2.0)) + 0.02 * exp(-pow((az - 0.42) * 9.0, 2.0))) * (0.85 + 0.3 * noise(vec2(az * 40.0, 0.0)));
@@ -197,7 +198,7 @@ void main() {
   if (cs.z > 0.0) {
     vec2 sp = cs.xy / cs.z * 1.5;
     vec2 dq = q - sp;
-    col += vec3(1.0, 0.85, 0.6) * (exp(-length(dq) * 14.0) * 0.4 + exp(-abs(dq.y) * 150.0 - abs(dq.x) * 3.0) * 0.3) * 1.1; // steady: it is the sun
+    col += vec3(1.0, 0.85, 0.6) * (exp(-length(dq) * 14.0) * 0.12 + exp(-abs(dq.y) * 150.0 - abs(dq.x) * 3.0) * 0.15) * 1.1; // steady: it is the sun
     for (int k = 1; k < 6; k++) {
       float fk = float(k);
       vec2 gp = sp * (1.0 - fk * 0.42);
