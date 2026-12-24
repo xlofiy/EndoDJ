@@ -20,8 +20,6 @@ export class PeakLimiter {
   private sum: number;
   private held = 1;
   private readonly rel: number;
-  /** smallest gain applied since the last read (for a meter) */
-  minGain = 1;
 
   constructor(
     sampleRate: number,
@@ -67,7 +65,6 @@ export class PeakLimiter {
       this.sum += this.held - this.box[k];
       this.box[k] = this.held;
       const g = Math.min(1, this.sum / d);
-      if (g < this.minGain) this.minGain = g;
       l[i] = this.delayL[k] * g;
       this.delayL[k] = xl;
       if (r) {

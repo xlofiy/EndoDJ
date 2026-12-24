@@ -211,7 +211,7 @@ export class SpotifyView {
               ${pager}
             </div>
             <table class="sp-table"><thead><tr><th scope="col" style="width:52px">#</th><th scope="col">Spotify song</th><th scope="col" style="width:64px">Length</th><th scope="col" style="width:40%">Your file</th></tr></thead>
-            <tbody id="sp-rows"></tbody></table>`
+            <tbody id="sp-rows"><tr class="spacer"><td colspan="4" style="height:${this.songs.length * ROW_H}px"></td></tr></tbody></table>`
           : ''
       }
       <p class="note">Song and playlist names from <b>Spotify</b>. EndoDJ only reads names and lengths to find your own files — it never plays, records or analyses Spotify audio.</p>`;

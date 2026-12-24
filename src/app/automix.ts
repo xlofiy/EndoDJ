@@ -190,8 +190,9 @@ export class Automix {
         try {
           ok = await this.app.loadTrack(deck.index, id);
         } catch (e) {
-          // not a bad file (those return false): stop here rather than run through the whole queue
-          this.app.toast(`Automix: could not load the next track: ${(e as Error).message}`, true);
+          // not a bad file (those return false): stop Automix rather than run through the whole queue, one item per tick
+          this.app.toast(`Automix stopped: could not load the next track: ${(e as Error).message}`, true);
+          this.setEnabled(false);
           return false;
         }
         if (ok) {
@@ -339,6 +340,7 @@ export class Automix {
       const deck = a.loaded && a.time < a.duration - 1 ? a : b.loaded && b.time < b.duration - 1 ? b : null;
       const target = deck ?? a;
       if (!deck && !(await this.loadNext(target))) {
+        if (!this.enabled) return; // stopped by a load error (already said)
         this.app.toast('Automix: end of the queue. Add tracks, build an Auto-set, or press "From the top".');
         this.setEnabled(false);
         return;

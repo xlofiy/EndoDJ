@@ -134,11 +134,12 @@ FX → history → automix crossfade), with no console errors:
   points and sections no longer shift by whole bars after a nudge; Automix cues on the downbeat nearest the first sound.
   Master: compressor → look-ahead peak limiter at -1 dBFS (`src/audio/limiter.ts`, worklet `endodj-limiter`, 72-frame
   latency, tested); measured on an OfflineAudioContext: two hot decks + loop + echo at master max went from +1.9 dBFS
-  (+4.2 with trim/EQ maxed) to -1.0 dBFS / -0.26 dBTP, bit-identical below the ceiling. Filter knob centre is a
+  (+4.2 with trim/EQ maxed) to -1.0 dBFS / -0.26 dBTP, bit-identical below the ceiling (a 0 dBFS track at default
+  levels peaked at -0.52 dBFS before and is now held at -1). Filter knob centre is a
   low-pass at Nyquist / high-pass at 0 Hz (exact pass-throughs, `filterNodeSetting`): the all-pass flipped polarity on
   engage and a high-pass engaged from 20 kHz dropped out. Automix glides the crossfader across each 100 ms tick
   (`Engine.glideCrossfader`; was a staircase). EQ kill unchanged: -37…-40 dB at the band extremes (low 60 Hz -37,
-  mid 1 kHz -40, high 10 kHz -37), shelving slopes between. Automix: a load that throws stops with a message (no
+  mid 1 kHz -40, high 10 kHz -37), shelving slopes between. Automix: a load that throws switches Automix off with a message (no
   unhandled rejections), a cued track removed from the queue is replaced by the next one. Not checked by ear.
 - **Session 9**: the Automix queue keeps its items; `PlaylistRecord.cursor` marks the next one (`src/library/queue.ts`,
   tested, keeps the cursor on the same item through edits); played rows dimmed, deck rows marked, ⇥ play next,

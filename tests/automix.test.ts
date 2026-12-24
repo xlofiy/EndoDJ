@@ -87,16 +87,38 @@ describe('Automix robustness', () => {
     expect(pl.cursor).toBe(3);
   });
 
-  it('a load that throws (storage error) stops at that item instead of running through the queue, no rejection', async () => {
-    const { decks, pl, toast, tick } = rig(['a', 'boom', 'c', 'd'], async (_, id) => {
+  it('a load that throws (storage error) stops Automix at that item instead of running through the queue, no rejection', async () => {
+    const { am, decks, pl, toast, tick } = rig(['a', 'boom', 'c', 'd'], async (_, id) => {
       if (id === 'boom') throw new Error('QuotaExceededError');
       return true;
     });
+    vi.stubGlobal('clearInterval', () => {});
     await tick();
     await expect(tick()).resolves.toBeUndefined();
+    await tick();
+    await tick();
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('QuotaExceededError'), true);
+    expect(am.enabled).toBe(false);
     expect(pl.cursor).toBe(2); // "c" and "d" are still queued
     expect(decks[1].track).toBeNull();
+    expect(decks[0].playing).toBe(true); // the music carries on
+  });
+
+  it('the outgoing track removed from the queue mid-blend: the blend finishes, the next one carries on', async () => {
+    const { decks, pl, tick } = rig(['a', 'b'], async () => true);
+    await tick();
+    await tick(); // "b" cued on deck B
+    decks[0].time = 194; // Calm fade (12 s) planned before the end: the blend starts
+    await tick();
+    expect(decks[1].playing).toBe(true);
+    pl.trackIds = ['b']; // the DJ removes "a" (playing out) from the queue
+    pl.cursor = 1;
+    decks[0].time = 199.9;
+    await expect(tick()).resolves.toBeUndefined();
+    await tick();
+    expect(decks[1].playing).toBe(true);
+    expect(decks[0].playing).toBe(false);
   });
 
   it('the cued track removed from the queue does not play: the next one is cued, or the deck emptied', async () => {

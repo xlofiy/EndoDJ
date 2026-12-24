@@ -564,7 +564,8 @@ export class LibraryView {
 
   /** Automix on: a fresh start puts the first two queued tracks on A and B. */
   private async startAutomix(): Promise<void> {
-    if (!(await this.app.automix.startQueue())) this.toast('The Automix queue is empty. Add tracks with Q, or build an Auto-set.', true);
+    // items left: a load error stopped it (Automix said why)
+    if (!(await this.app.automix.startQueue()) && !this.app.library.queueRemaining(AUTOMIX_ID)) this.toast('The Automix queue is empty. Add tracks with Q, or build an Auto-set.', true);
   }
 
   private async saveSet(): Promise<void> {

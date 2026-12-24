@@ -20,7 +20,6 @@ describe('master peak limiter', () => {
     let peak = 0;
     for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i]));
     expect(peak).toBeLessThanOrEqual(0.891 + 1e-6);
-    expect(lim.minGain).toBeLessThan(0.15);
     // quiet part before the burst: exact copy, `latency` frames later
     const d = lim.latency;
     expect(d).toBe(72);
