@@ -358,6 +358,9 @@ export class LibraryView {
     const folders = folderTree([...lib.tracks.values()].map((t) => t.path)).filter(
       (f) => f.depth < 2 || open === f.path.slice(0, f.path.lastIndexOf('/')) || inFolder(open, f.path.slice(0, f.path.lastIndexOf('/'))),
     );
+    // re-rendering replaces the buttons: keep keyboard focus on the same item
+    const focused = side.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const refocus = focused?.dataset.view ?? focused?.id;
     side.innerHTML =
       item('all', 'All tracks', lib.tracks.size, false) +
       item(LOOPLAB_VIEW, 'Loop Lab', LOOPS.length, false) +
@@ -401,6 +404,7 @@ export class LibraryView {
         };
       }
     });
+    if (refocus) [...side.querySelectorAll<HTMLElement>('[data-view], [id]')].find((e) => (e.dataset.view ?? e.id) === refocus)?.focus();
     side.querySelector<HTMLButtonElement>('#rescan')?.addEventListener('click', () => void this.rescan(true));
     el('#new-playlist').onclick = async () => {
       const name = prompt('Playlist name', `Set ${new Date().toLocaleDateString()}`);

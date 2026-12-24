@@ -74,6 +74,7 @@
   --line: #2a3342;
   --glass: #151a22;
   --dialog: #151a22;
+  --dialog-end: #151a22;
   --glass-border: #2a3342;
   --glass-shadow: none;
   --btn: #1c2330;
@@ -155,6 +156,8 @@ button {
 }
 button:hover {
   border-color: var(--accent);
+}
+button:hover:not(:disabled) {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 3px rgb(13 155 230 / 0.12), 0 1px 3px rgb(8 56 110 / 0.14);
 }
 button:active:not(:disabled) {
@@ -1017,7 +1020,6 @@ body.compact #mixer .fader input {
   font-size: 13px;
   font-weight: 400;
   text-align: left;
-  color: inherit;
   height: 28px;
   padding: 0 10px;
   border-radius: var(--r-sm);

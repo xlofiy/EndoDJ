@@ -64,6 +64,7 @@ function pressKeys(el: HTMLElement, down: () => void, up: () => void): void {
   el.addEventListener('keyup', (e) => {
     if (isPress(e)) up();
   });
+  el.addEventListener('blur', up); // focus moved while held: release
 }
 
 /** Element references for one deck, looked up once (the render loop runs every frame). */
@@ -244,13 +245,13 @@ export class UI {
             ${BEATLOOP_PAD_SIZES.map((b) => `<button data-beatloop="${b}" title="${fmtBeats(b)}-beat loop">${fmtBeats(b)}</button>`).join('')}
           </div>
           <div class="row loops" style="margin-top:4px">
-            <button class="loop-in">IN</button><button class="loop-out">OUT</button>
-            <button class="reloop">RELOOP</button><button class="loop-half">½</button><button class="loop-double">×2</button>
+            <button class="loop-in" title="Loop in point">IN</button><button class="loop-out" title="Loop out point">OUT</button>
+            <button class="reloop">RELOOP</button><button class="loop-half" title="Halve the loop">½</button><button class="loop-double" title="Double the loop">×2</button>
           </div>
           <div class="row loops" style="margin-top:4px">
             <span class="label">JUMP</span>
-            <button data-jump="-16">◀16</button><button data-jump="-4">◀4</button><button data-jump="-1">◀1</button>
-            <button data-jump="1">1▶</button><button data-jump="4">4▶</button><button data-jump="16">16▶</button>
+            <button data-jump="-16" title="Jump back 16 beats">◀16</button><button data-jump="-4" title="Jump back 4 beats">◀4</button><button data-jump="-1" title="Jump back 1 beat">◀1</button>
+            <button data-jump="1" title="Jump forward 1 beat">1▶</button><button data-jump="4" title="Jump forward 4 beats">4▶</button><button data-jump="16" title="Jump forward 16 beats">16▶</button>
           </div>
         </div>
       </div>
