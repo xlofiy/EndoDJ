@@ -2,6 +2,7 @@ import type { Scene } from '../scene';
 import { AQUA_WAVES, BRYCE_VALLEY, CHROME_ORBS, CRYSTAL_GARDEN } from '../shaders';
 import { ALPINE_MIRROR } from './alpine-mirror';
 import { ARCHIPELAGO } from './archipelago';
+import { AURORA_CITY } from './aurora-city';
 import { AURORA_HILL } from './aurora-hill';
 import { BLUE_MARBLE } from './blue-marble';
 import { BUBBLE_MEADOW } from './bubble-meadow';
@@ -72,4 +73,5 @@ export const SCENES: Scene[] = [
   AERO_HOME,
   CHROME_SUN,
   GLASS_AQUARIUM,
+  AURORA_CITY,
 ];
