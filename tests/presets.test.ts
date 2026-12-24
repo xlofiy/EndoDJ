@@ -38,6 +38,10 @@ describe('controller presets', () => {
       ['DJControl Inpulse 500', 'djcontrol-inpulse-500'],
       ['Reloop Mixtour', 'reloop-mixtour'],
       ['Reloop Mixtour Pro', null],
+      ['DENON DJ MC4000', 'denon-mc4000'],
+      ['MCX8000', 'denon-mcx8000'],
+      ['Traktor Kontrol X1', 'ni-kontrol-x1'],
+      ['Traktor Kontrol X1 MK2', null],
       ['Some Other Controller', null],
     ];
     for (const [name, id] of names) {
@@ -228,5 +232,48 @@ describe('controller presets', () => {
     expect(ev(m, 0x90, 0x07, 0x7f)).toMatchObject({ control: 'browser.push' }); // Trax Knob (Press)
     expect(m.handle([0xb0, 0x07, 0x01])).toEqual([]); // Trax rotate: encoding not stated, unbound
     expect(m.handle([0xb0, 0x40, 0x7f])).toEqual([]); // SHIFT + Gain: hardware layer, unbound
+  });
+
+  it('Denon DJ MC4000', () => {
+    const m = mapper('denon-mc4000');
+    expect(ev(m, 0x91, 0x00, 0x7f)).toMatchObject({ control: 'deck2.play' }); // Play/Pause, deck 2 = ch 2
+    expect(ev(m, 0x90, 0x05, 0x7f)).toMatchObject({ control: 'deck1.start' }); // SHIFT + Cue (initial)
+    expect(ev(m, 0x90, 0x1b, 0x7f)).toMatchObject({ control: 'deck1.pfl' }); // Cue (headphone)
+    expect(ev(m, 0x95, 0x17, 0x7f)).toMatchObject({ control: 'deck2.hotcue4' }); // Hot Cue Pad 4, ch 6
+    expect(ev(m, 0x94, 0x1c, 0x7f)).toMatchObject({ control: 'deck1.hotcueClear1' }); // SHIFT + Hot Cue Pad 1
+    expect(ev(m, 0x94, 0x35, 0x7f)).toMatchObject({ control: 'deck1.loopDouble' }); // x2
+    expect(ev(m, 0xb0, 0x06, 0x7f)).toMatchObject({ control: 'deck1.jogScratch', value: -1 }); // Jog Wheel reverse
+    expect(ev(m, 0xb1, 0x18, 0x7f)).toEqual({ control: 'deck2.eqMid', kind: 'knob', value: 1 });
+    m.handle([0xb0, 0x29, 0x7f]); // Pitch Fader MSB 41, then LSB 9
+    expect(m.handle([0xb0, 0x09, 0x7f])[0]).toEqual({ control: 'deck1.tempo', kind: 'knob', value: 1 });
+    expect(ev(m, 0x9f, 0x03, 0x7f)).toMatchObject({ control: 'deck2.load' }); // Load 2, ch 16
+    expect(ev(m, 0xbf, 0x00, 0x01)).toMatchObject({ control: 'browser.scroll', value: 1 }); // Library Encoder
+    expect(m.handle([0x9f, 0x32, 0x7f])).toEqual([]); // global Shift: hardware layer, unbound
+    expect(m.handle([0x9f, 0x21, 0x7f])).toEqual([]); // Sampler Pad 1: global, unbound
+  });
+
+  it('Denon DJ MCX8000', () => {
+    const m = mapper('denon-mcx8000');
+    expect(ev(m, 0x90, 0x03, 0x7f)).toMatchObject({ control: 'deck1.syncOff' }); // SHIFT + Sync = Sync Off
+    expect(ev(m, 0x91, 0x29, 0x7f)).toMatchObject({ control: 'deck2.keySync' }); // SHIFT + Keylock
+    expect(ev(m, 0x95, 0x1b, 0x7f)).toMatchObject({ control: 'deck2.hotcue8' }); // Pad 8, ch 6
+    expect(ev(m, 0x94, 0x23, 0x7f)).toMatchObject({ control: 'deck1.hotcueClear8' }); // SHIFT + Pad 8
+    expect(ev(m, 0x94, 0x38, 0x7f)).toMatchObject({ control: 'deck1.loopIn' }); // Manual Loop In
+    m.handle([0xb1, 0x77, 0x00]); // Pitch Fader MSB 119, LSB 9
+    expect(m.handle([0xb1, 0x09, 0x00])[0]).toEqual({ control: 'deck2.tempo', kind: 'knob', value: 0 });
+    expect(ev(m, 0xbf, 0x08, 0x00)).toMatchObject({ control: 'mixer.crossfader', value: 0 });
+    expect(m.handle([0x90, 0x01, 0x7f])[0]).toMatchObject({ control: 'deck1.cue' });
+    expect(m.handle([0x90, 0x05, 0x7f])).toEqual([]); // SHIFT + Cue = Previous Track: unbound
+    expect(m.handle([0xb0, 0x06, 0x41])).toEqual([]); // Platter: encoding not stated, unbound
+  });
+
+  it('Native Instruments TRAKTOR KONTROL X1', () => {
+    const m = mapper('ni-kontrol-x1');
+    expect(ev(m, 0xb0, 40, 0x7f)).toEqual({ control: 'deck1.play', kind: 'button', value: 1 }); // CC 40 PLAY (left)
+    expect(ev(m, 0xb0, 41, 0x00)).toEqual({ control: 'deck2.play', kind: 'button', value: 0 }); // CC 41 PLAY (right)
+    expect(ev(m, 0xb0, 43, 0x7f)).toMatchObject({ control: 'deck2.sync' });
+    expect(ev(m, 0xb0, 33, 0x7f)).toMatchObject({ control: 'deck2.beatjumpBack' }); // CC 33 ◀BEAT
+    expect(ev(m, 0xb0, 80, 0x7f)).toMatchObject({ control: 'deck1.start' }); // SHIFT + CUE|REL
+    expect(m.handle([0xb0, 16, 0x01])).toEqual([]); // encoder: encoding not stated, unbound
   });
 });

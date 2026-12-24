@@ -10,6 +10,8 @@ import { DDJ_FLX2_NAME_PATTERN, ddjFlx2Bindings } from './ddj-flx2';
 import { DDJ_1000, DDJ_200, DDJ_400, DDJ_800, DDJ_FLX10, DDJ_FLX4, DDJ_FLX6, DDJ_GRV6, DDJ_REV1, DDJ_SB3, DDJ_SX3, pioneerBindings, type PioneerSpec } from './pioneer';
 import { DJCONTROL_COMPACT, DJCONTROL_INPULSE_200, DJCONTROL_INPULSE_500, djControlCompactBindings, djControlInpulse200Bindings, djControlInpulse500Bindings } from './hercules';
 import { RELOOP_MIXTOUR, reloopMixtourBindings } from './reloop';
+import { DENON_MC4000, DENON_MCX8000, denonMc4000Bindings, denonMcx8000Bindings } from './denon';
+import { NI_KONTROL_X1, niKontrolX1Bindings } from './ni';
 
 export interface ControllerPreset {
   id: string;
@@ -51,6 +53,10 @@ export const PRESETS: ControllerPreset[] = [
   { id: 'djcontrol-inpulse-500', name: 'Hercules DJControl Inpulse 500', pattern: /Inpulse\s*500/i, bindings: djControlInpulse500Bindings, source: DJCONTROL_INPULSE_500.source, verified: false },
   // Mixtour Pro is a different board
   { id: 'reloop-mixtour', name: 'Reloop Mixtour', pattern: /Mixtour(?!\s*Pro)/i, bindings: reloopMixtourBindings, source: RELOOP_MIXTOUR.source, verified: false },
+  { id: 'denon-mc4000', name: 'Denon DJ MC4000', pattern: /MC\s*4000/i, bindings: denonMc4000Bindings, source: DENON_MC4000.source, verified: false },
+  { id: 'denon-mcx8000', name: 'Denon DJ MCX8000', pattern: /MCX\s*8000/i, bindings: denonMcx8000Bindings, source: DENON_MCX8000.source, verified: false },
+  // the X1 MK2 / MK3 are different boards (their manuals give no MIDI table)
+  { id: 'ni-kontrol-x1', name: 'Native Instruments TRAKTOR KONTROL X1', pattern: /Kontrol\s*X1(?!\s*MK)/i, bindings: niKontrolX1Bindings, source: NI_KONTROL_X1.source, verified: false },
 ];
 
 function pioneer(id: string, name: string, pattern: RegExp, board: { source: string; spec: PioneerSpec }): ControllerPreset {

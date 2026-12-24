@@ -337,7 +337,7 @@ Nothing below has been tested on the physical controller yet:
 | `src/midi/learn.ts` | Generic MIDI Learn detection (14-bit, relative styles), mapping files, soft-takeover, learnable controls (tested) |
 | `src/midi/presets.ts` | Built-in controller presets picked by port name, each with its source document |
 | `src/midi/pioneer.ts` | Pioneer/AlphaTheta preset specs + `pioneerBindings()` builder (**unverified on hardware**) |
-| `src/midi/hercules.ts`, `src/midi/reloop.ts` | Hercules DJControl Compact / Inpulse 200 / 500 and Reloop Mixtour presets (**unverified on hardware**) |
+| `src/midi/hercules.ts`, `src/midi/reloop.ts`, `src/midi/denon.ts`, `src/midi/ni.ts` | Hercules DJControl Compact / Inpulse 200 / 500, Reloop Mixtour, Denon DJ MC4000 / MCX8000, NI Kontrol X1 presets (**unverified on hardware**) |
 | `src/ui/*` | DOM UI, library/Loop Lab view, canvas waveform + platter renderers, prefs |
 | `src/loops/*` | Loop Lab synthesis, catalogue, worker, runtime |
 | `electron/*` | Desktop app main process, preload, file-access rules, native MIDI bridge |
@@ -389,13 +389,25 @@ These are the contract between MIDI, keyboard and UI (`App.handleControl`).
     jog speed per tick may differ from Pioneer boards — tune on hardware.
   - `reloop.ts`: **Reloop Mixtour** (Reloop "MIXTOUR MIDI MAP", www.reloop.com/media/custom/upload/Reloop-Mixtour_MIDI-Map.pdf):
     mixer strip, LOAD, headphone cue, crossfader, TRAX press; TRAX rotate skipped (encoding not stated).
+  - `denon.ts` (documents linked from www.denondj.com/downloads.html, files on cdn.inmusicbrands.com/denondj/):
+    **MC4000** (MC4000 User Guide v1.2, "MIDI Commands", MC4000/MC4000-User-Guide-v1.2_00.pdf: deck ch 1/2,
+    pads/loops ch 5/6, browser/crossfader ch 16; jog = CC 6 two's complement, bound to `jogScratch` plus the
+    Platter Touch note; pitch fader MSB CC 41 / LSB CC 9) and **MCX8000** ("MCX8000 MIDI Command List" v1.0,
+    MCX8000/Denon_DJ_MCX8000_MIDI_Command_List_v1.0.pdf: decks 1-2 only; Platter and Select encoders skipped,
+    the list gives no encoding; pads = hot cues in every pad mode; pitch MSB CC 119 / LSB CC 9).
+  - `ni.ts`: **TRAKTOR KONTROL X1** (first model, MIDI mode = SHIFT+HOTCUE) from 9.4 "Default MIDI Mapping Table"
+    of docs.native-instruments.com/pdf-guides/traktor/traktor_kontrol_x1_manual_english.pdf (the table is a
+    picture of the Controller Editor; CC numbers only, channel 1 assumed): transport, loop in/out, beat jump.
+    The X1 MK2 manual has no MIDI table; F1 / S-series manuals were not checked.
   - Not added: Inpulse 300 (no exact MIDI PDF URL found; support.hercules.com answers a Cloudflare challenge
     to scripted clients). Roland DJ-707M "MIDI Implementation Chart" (roland.com download is a form that
-    requires accepting Roland's EULA). NI Kontrol X1 manual (native-instruments.com redirects to
-    docs.native-instruments.com, not allowlisted). Denon DJ: www.denondj.com/downloads.html links its PDFs on
-    cdn.inmusicbrands.com (not allowlisted), incl. MC4000-User-Guide-v1.2_00.pdf,
-    Denon_DJ_MCX8000_MIDI_Command_List_v1.0.pdf and LC6000-PRIME-MIDI-Specification-v1.0.pdf. Numark, Behringer CMD, Rane, Akai DJ boards: no manufacturer MIDI
-    table found.
+    requires accepting Roland's EULA — a person has to fetch it). Denon DJ MC6000MK2 (MC6000Mk2/
+    MC6000MK2_MIDI_Command_List.zip: "n = MIDI CH 0 to 3" without saying which deck is which; pitch fader is
+    Pitch Bend, unsupported), MC2000 / MC3000 owner's manuals (legacy/mc2000, legacy/mc3000: "MIDI command
+    list" with "0x9n", deck channels only in a figure / range table — next candidates), LC6000 PRIME
+    (single-deck add-on, LC6000-PRIME-MIDI-Specification-v1.0.pdf; its SHIFT is a plain note, so it would need
+    `shift: true` bindings), DN-HC1000S / DN-SC2000 manuals. Numark, Behringer CMD, Rane, Akai DJ boards: no
+    manufacturer MIDI table found (the Mixtrack Platinum FX user guide on cdn.inmusicbrands.com has none).
 - One controller at a time (native bridge and Web MIDI both open a single input).
 
 ## Design rules
