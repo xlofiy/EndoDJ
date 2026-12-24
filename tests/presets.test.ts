@@ -35,6 +35,7 @@ describe('controller presets', () => {
       ['DJControl Inpulse 200', 'djcontrol-inpulse-200'],
       ['DJControl Inpulse 200 MK2', null],
       ['DJControl Inpulse 300', null],
+      ['DJControl Inpulse 500', 'djcontrol-inpulse-500'],
       ['Reloop Mixtour', 'reloop-mixtour'],
       ['Reloop Mixtour Pro', null],
       ['Some Other Controller', null],
@@ -200,6 +201,20 @@ describe('controller presets', () => {
     expect(m.handle([0xb0, 0x20, 0x00])[0]).toEqual({ control: 'mixer.crossfader', kind: 'knob', value: 0 });
     expect(m.handle([0x96, 0x00, 0x7f])).toEqual([]); // pads: modes unnamed in the document, unbound
     expect(m.handle([0x94, 0x06, 0x7f])).toEqual([]); // SH + CUE: ambiguous deck in the document, unbound
+  });
+
+  it('Hercules DJControl Inpulse 500', () => {
+    const m = mapper('djcontrol-inpulse-500');
+    expect(ev(m, 0x92, 0x07, 0x7f)).toMatchObject({ control: 'deck2.play' }); // D2-1 Play
+    expect(ev(m, 0x91, 0x0c, 0x7f)).toMatchObject({ control: 'deck1.pfl' }); // M-5 Deck 1 pfl
+    expect(ev(m, 0x95, 0x06, 0x7f)).toMatchObject({ control: 'deck2.start' }); // D2-2 Cue + Shift
+    expect(ev(m, 0xb2, 0x03, 0x7f)).toMatchObject({ control: 'deck2.eqMid' }); // M-17 Deck2 mid
+    expect(ev(m, 0xb1, 0x0a, 0x7e)).toMatchObject({ control: 'deck1.jogScratch', value: -2 }); // D1-16 Vinyl
+    expect(ev(m, 0xb4, 0x09, 0x01)).toMatchObject({ control: 'deck1.jogSeek', value: 1 }); // D1-16 + Shift
+    m.handle([0xb1, 0x00, 0x40]);
+    expect(m.handle([0xb1, 0x20, 0x00])[0]).toMatchObject({ control: 'deck1.volume' }); // M-3 LSB
+    expect(m.handle([0x96, 0x00, 0x7f])).toEqual([]); // pads: modes unnamed, unbound
+    expect(m.handle([0x91, 0x08, 0x7f])).toEqual([]); // no jog-touch note on this board
   });
 
   it('Reloop Mixtour', () => {
