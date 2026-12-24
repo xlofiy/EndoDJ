@@ -200,6 +200,19 @@ FX → history → automix crossfade), with no console errors:
   tempo 80–175 has an Aero drum loop within 15 % via `syncTempo`; renders cached per loop (loops suite 52 s → 29 s).
   Not checked by ear. Automix layers (`startLayer`) still use raw `playbackRate` (no half/double time, no key shift).
 
+- **Visuals round (37 scenes)**: 4 new perspective-led scenes, each easing between 3 framings (~150 s cycle):
+  Chrome Sun (`chrome-sun.ts`: gold-chrome sphere over the sea, glass orbs with gloss caps on a tilted ring; skim /
+  god's eye / telephoto, ~17-21 ms), Glass Aquarium (`glass-aquarium.ts`: fish vortex as 6 rings, only the 2 fish
+  nearest where the ray crosses each ring are tested; caustics, shafts, domes; eye of the vortex / floor vista / from
+  the surface, ~50-56 ms, the heaviest), Aurora City (`aurora-city.ts`: dusk lagoon city, cell-walked towers,
+  dithered aurora layers; canal skim / tilt up / high glide, ~30-45 ms), Bubble Lift (`bubble-lift.ts`: rising on a
+  spiral rail round a spire through periodic cloud decks; up / out / down, ~30 ms). Reworked: Aurora Hill (low over
+  the lake, moon, darker hills, no hatching dither), Bubble Meadow (camera in the grass, bigger bubbles, far downs),
+  Harmony Glass (brighter, light fan, bokeh; centre light no longer follows the bass), Crystal Garden (long low view,
+  sparse field, refraction tint, mirrored crystals; 37 -> ~45 ms), Aqua Waves (light through crests, foam, softer
+  glints), Aero Home (low hero shots, shoulder). Timings: SwiftShader 640x360. Still clipping 1-3.5 % at moderate
+  audio (not touched): Dolphin Bay, Chrome Checker, Tower Ascent, Green Core.
+
 ## Spotify import (metadata only)
 - **What:** Library → **Spotify** lists the user's playlists (`GET /me/playlists`, 50 per page) and searches songs
   (`GET /search?type=track`, 10 per page: the current maximum). A playlist's songs (`GET /playlists/{id}/items`, 100

@@ -39,7 +39,7 @@ float snOrbs(vec3 ro, vec3 rd, out int id) {
 vec3 snSky(vec3 ro, vec3 rd) {
   vec3 col = clouds(ro, rd, aeroSky(rd));
   col += vec3(1.0, 0.8, 0.55) * pow(1.0 - abs(rd.y), 8.0) * 0.18; // warm haze on the horizon
-  return col;
+  return min(col, vec3(1.7, 1.6, 1.4)); // the sun disc is often in the low shots: warm white under the shoulder, not a clipped slab
 }
 vec3 snSkyCheap(vec3 rd) {
   return aeroSky(rd) + vec3(1.0, 0.8, 0.55) * pow(1.0 - abs(rd.y), 8.0) * 0.18;
@@ -112,8 +112,8 @@ void main() {
   } else {
     // the sea: slow ripples (wider and livelier with the highs), mirror of the sphere, orbs and sky
     vec3 p = ro + rd * tW;
-    vec2 w = p.xz * 0.35 + vec2(uTime * 0.25, uTime * 0.11);
-    float amp = 0.09 * (1.0 + 0.6 * uHigh) * smoothstep(260.0, 30.0, tW);
+    vec2 w = p.xz * 1.1 + vec2(uTime * 0.25, uTime * 0.11); // fine ripples: broad ones warp the mirrored sphere into a blob
+    float amp = 0.035 * (1.0 + 0.6 * uHigh) * smoothstep(260.0, 30.0, tW);
     vec3 n = normalize(vec3((noise(w) - 0.5) * amp, 1.0, (noise(w * 1.3 + 5.7) - 0.5) * amp));
     vec3 r = reflect(rd, n);
     float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
