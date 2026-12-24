@@ -30,6 +30,14 @@ describe('controller presets', () => {
       ['DDJ-2000', null],
       ['DDJ-FLX6-GT', null],
       ['DDJ-1000SRT', null],
+      ['DJControl Compact', 'djcontrol-compact'],
+      ['Hercules DJControl Compact MIDI 1', 'djcontrol-compact'],
+      ['DJControl Inpulse 200', 'djcontrol-inpulse-200'],
+      ['DJControl Inpulse 200 MK2', null],
+      ['DJControl Inpulse 300', null],
+      ['DJControl Inpulse 500', 'djcontrol-inpulse-500'],
+      ['Reloop Mixtour', 'reloop-mixtour'],
+      ['Reloop Mixtour Pro', null],
       ['Some Other Controller', null],
     ];
     for (const [name, id] of names) {
@@ -152,5 +160,73 @@ describe('controller presets', () => {
     expect(ev(m, 0x97, 0x3a, 0x7f)).toMatchObject({ control: 'deck1.samplerStop3' });
     expect(ev(m, 0x97, 0x52, 0x7f)).toMatchObject({ control: 'deck1.savedloop3' });
     expect(m.handle([0x97, 0x08, 0x7f])).toEqual([]); // SHIFT + hot cue = SAVED FLIP: unbound
+  });
+
+  // messages below are copied from each manufacturer's MIDI document
+  it('Hercules DJControl Compact', () => {
+    const m = mapper('djcontrol-compact');
+    expect(ev(m, 0x90, 0x21, 0x7f)).toEqual({ control: 'deck1.play', kind: 'button', value: 1 }); // PLAY_DA
+    expect(ev(m, 0x90, 0x52, 0x7f)).toMatchObject({ control: 'deck2.cue' }); // CUE_DB
+    expect(ev(m, 0x90, 0x25, 0x7f)).toMatchObject({ control: 'deck1.start' }); // SH_CUE_DA
+    expect(ev(m, 0x90, 0x34, 0x7f)).toMatchObject({ control: 'deck2.hotcue4' }); // CUE_KP4_DB
+    expect(ev(m, 0x90, 0x05, 0x7f)).toMatchObject({ control: 'deck1.hotcueClear1' }); // SH_CUE_KP1_DA
+    expect(ev(m, 0x90, 0x48, 0x7f)).toMatchObject({ control: 'deck2.samplerStop4' }); // SH_SAM_KP4_DB
+    expect(ev(m, 0x90, 0x1c, 0x7f)).toMatchObject({ control: 'deck1.beatloop4' }); // LOOP_KP4_DA
+    // jogs: "01 > 3F: CW", "7F > 40: CCW" (two's complement)
+    expect(ev(m, 0xb0, 0x30, 0x01)).toMatchObject({ control: 'deck1.jogBend', value: 1 });
+    expect(ev(m, 0xb0, 0x31, 0x7f)).toMatchObject({ control: 'deck2.jogBend', value: -1 });
+    expect(ev(m, 0xb0, 0x38, 0x7e)).toMatchObject({ control: 'deck2.jogSeek', value: -2 }); // SH + JOG_DB
+    expect(ev(m, 0xb0, 0x3d, 0x7f)).toEqual({ control: 'deck2.volume', kind: 'knob', value: 1 });
+    expect(ev(m, 0xb0, 0x36, 0x00)).toMatchObject({ control: 'mixer.crossfader', value: 0 });
+    expect(m.handle([0xb0, 0x3b, 0x40])).toEqual([]); // MEDIUM_DA: direction unclear, unbound
+    expect(m.handle([0x90, 0x2f, 0x7f])).toEqual([]); // SH: hardware layer, unbound
+  });
+
+  it('Hercules DJControl Inpulse 200', () => {
+    const m = mapper('djcontrol-inpulse-200');
+    expect(ev(m, 0x91, 0x07, 0x7f)).toMatchObject({ control: 'deck1.play' }); // PLAY_A
+    expect(ev(m, 0x92, 0x0d, 0x7f)).toMatchObject({ control: 'deck2.load' }); // LOAD_B
+    expect(ev(m, 0x92, 0x08, 0x7f)).toMatchObject({ control: 'deck2.jogTouch' }); // JOG_TOUCH_B
+    expect(ev(m, 0x90, 0x00, 0x7f)).toMatchObject({ control: 'browser.push' }); // BROWSE_PUSH
+    expect(ev(m, 0xb0, 0x01, 0x7f)).toMatchObject({ control: 'browser.scroll', value: -1 }); // BROWSE_ENC CCW
+    expect(ev(m, 0xb1, 0x0a, 0x02)).toMatchObject({ control: 'deck1.jogScratch', value: 2 }); // JOG_SCRATCH_A CW
+    expect(ev(m, 0xb2, 0x09, 0x7f)).toMatchObject({ control: 'deck2.jogBend', value: -1 }); // JOG_B CCW
+    expect(ev(m, 0xb5, 0x09, 0x01)).toMatchObject({ control: 'deck2.jogSeek', value: 1 }); // SH + JOG_B
+    expect(ev(m, 0xb1, 0x04, 0x7f)).toMatchObject({ control: 'deck1.eqHigh' }); // HIGH_A
+    // 14-bit: PITCH_DA B1 08 + PITCH_A_LSB B1 28
+    m.handle([0xb1, 0x08, 0x7f]);
+    expect(m.handle([0xb1, 0x28, 0x7f])[0]).toEqual({ control: 'deck1.tempo', kind: 'knob', value: 1 });
+    // XFADER "00 > 7F: Full Left > Full Right"
+    m.handle([0xb0, 0x00, 0x00]);
+    expect(m.handle([0xb0, 0x20, 0x00])[0]).toEqual({ control: 'mixer.crossfader', kind: 'knob', value: 0 });
+    expect(m.handle([0x96, 0x00, 0x7f])).toEqual([]); // pads: modes unnamed in the document, unbound
+    expect(m.handle([0x94, 0x06, 0x7f])).toEqual([]); // SH + CUE: ambiguous deck in the document, unbound
+  });
+
+  it('Hercules DJControl Inpulse 500', () => {
+    const m = mapper('djcontrol-inpulse-500');
+    expect(ev(m, 0x92, 0x07, 0x7f)).toMatchObject({ control: 'deck2.play' }); // D2-1 Play
+    expect(ev(m, 0x91, 0x0c, 0x7f)).toMatchObject({ control: 'deck1.pfl' }); // M-5 Deck 1 pfl
+    expect(ev(m, 0x95, 0x06, 0x7f)).toMatchObject({ control: 'deck2.start' }); // D2-2 Cue + Shift
+    expect(ev(m, 0xb2, 0x03, 0x7f)).toMatchObject({ control: 'deck2.eqMid' }); // M-17 Deck2 mid
+    expect(ev(m, 0xb1, 0x0a, 0x7e)).toMatchObject({ control: 'deck1.jogScratch', value: -2 }); // D1-16 Vinyl
+    expect(ev(m, 0xb4, 0x09, 0x01)).toMatchObject({ control: 'deck1.jogSeek', value: 1 }); // D1-16 + Shift
+    m.handle([0xb1, 0x00, 0x40]);
+    expect(m.handle([0xb1, 0x20, 0x00])[0]).toMatchObject({ control: 'deck1.volume' }); // M-3 LSB
+    expect(m.handle([0x96, 0x00, 0x7f])).toEqual([]); // pads: modes unnamed, unbound
+    expect(m.handle([0x91, 0x08, 0x7f])).toEqual([]); // no jog-touch note on this board
+  });
+
+  it('Reloop Mixtour', () => {
+    const m = mapper('reloop-mixtour');
+    expect(ev(m, 0xb0, 0x00, 0x7f)).toEqual({ control: 'deck1.trim', kind: 'knob', value: 1 }); // Gain
+    expect(ev(m, 0xb1, 0x02, 0x40)).toMatchObject({ control: 'deck2.eqMid' });
+    expect(ev(m, 0xb1, 0x05, 0x00)).toMatchObject({ control: 'deck2.volume', value: 0 }); // Line Fader
+    expect(ev(m, 0x91, 0x02, 0x7f)).toMatchObject({ control: 'deck2.load' });
+    expect(ev(m, 0x90, 0x03, 0x7f)).toMatchObject({ control: 'deck1.pfl' }); // Cue
+    expect(ev(m, 0xb0, 0x08, 0x7f)).toMatchObject({ control: 'mixer.crossfader', value: 1 });
+    expect(ev(m, 0x90, 0x07, 0x7f)).toMatchObject({ control: 'browser.push' }); // Trax Knob (Press)
+    expect(m.handle([0xb0, 0x07, 0x01])).toEqual([]); // Trax rotate: encoding not stated, unbound
+    expect(m.handle([0xb0, 0x40, 0x7f])).toEqual([]); // SHIFT + Gain: hardware layer, unbound
   });
 });

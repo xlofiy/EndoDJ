@@ -8,6 +8,8 @@
 import type { MidiBinding } from './mapping';
 import { DDJ_FLX2_NAME_PATTERN, ddjFlx2Bindings } from './ddj-flx2';
 import { DDJ_1000, DDJ_200, DDJ_400, DDJ_800, DDJ_FLX10, DDJ_FLX4, DDJ_FLX6, DDJ_GRV6, DDJ_REV1, DDJ_SB3, DDJ_SX3, pioneerBindings, type PioneerSpec } from './pioneer';
+import { DJCONTROL_COMPACT, DJCONTROL_INPULSE_200, DJCONTROL_INPULSE_500, djControlCompactBindings, djControlInpulse200Bindings, djControlInpulse500Bindings } from './hercules';
+import { RELOOP_MIXTOUR, reloopMixtourBindings } from './reloop';
 
 export interface ControllerPreset {
   id: string;
@@ -43,6 +45,12 @@ export const PRESETS: ControllerPreset[] = [
   // DDJ-FLX6-GT is a different board with no list here
   pioneer('ddj-flx6', 'Pioneer DJ DDJ-FLX6', /DDJ-?FLX6(?!\d|-?GT)/i, DDJ_FLX6),
   pioneer('ddj-sx3', 'Pioneer DJ DDJ-SX3', /DDJ-?SX3/i, DDJ_SX3),
+  { id: 'djcontrol-compact', name: 'Hercules DJControl Compact', pattern: /DJ\s*Control\s*Compact/i, bindings: djControlCompactBindings, source: DJCONTROL_COMPACT.source, verified: false },
+  // the MK2 / MK3 boards are different products with their own documents
+  { id: 'djcontrol-inpulse-200', name: 'Hercules DJControl Inpulse 200', pattern: /Inpulse\s*200(?!\s*MK)/i, bindings: djControlInpulse200Bindings, source: DJCONTROL_INPULSE_200.source, verified: false },
+  { id: 'djcontrol-inpulse-500', name: 'Hercules DJControl Inpulse 500', pattern: /Inpulse\s*500/i, bindings: djControlInpulse500Bindings, source: DJCONTROL_INPULSE_500.source, verified: false },
+  // Mixtour Pro is a different board
+  { id: 'reloop-mixtour', name: 'Reloop Mixtour', pattern: /Mixtour(?!\s*Pro)/i, bindings: reloopMixtourBindings, source: RELOOP_MIXTOUR.source, verified: false },
 ];
 
 function pioneer(id: string, name: string, pattern: RegExp, board: { source: string; spec: PioneerSpec }): ControllerPreset {

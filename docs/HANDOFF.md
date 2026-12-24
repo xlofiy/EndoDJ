@@ -337,6 +337,7 @@ Nothing below has been tested on the physical controller yet:
 | `src/midi/learn.ts` | Generic MIDI Learn detection (14-bit, relative styles), mapping files, soft-takeover, learnable controls (tested) |
 | `src/midi/presets.ts` | Built-in controller presets picked by port name, each with its source document |
 | `src/midi/pioneer.ts` | Pioneer/AlphaTheta preset specs + `pioneerBindings()` builder (**unverified on hardware**) |
+| `src/midi/hercules.ts`, `src/midi/reloop.ts` | Hercules DJControl Compact / Inpulse 200 / 500 and Reloop Mixtour presets (**unverified on hardware**) |
 | `src/ui/*` | DOM UI, library/Loop Lab view, canvas waveform + platter renderers, prefs |
 | `src/loops/*` | Loop Lab synthesis, catalogue, worker, runtime |
 | `electron/*` | Desktop app main process, preload, file-access rules, native MIDI bridge |
@@ -374,9 +375,27 @@ These are the contract between MIDI, keyboard and UI (`App.handleControl`).
   `verified: false` (**none tested on hardware**), and the port-name patterns are guesses (each must match
   one board only, see `tests/presets.test.ts`). Lists exist but are not yet mapped: DDJ-REV5, DDJ-REV7 (Serato
   layouts), DDJ-XP2 (pads only). No list found for FLX6-GT, SB2, RB, SR2, 1000SRT, FLX5, WEGO4, RR, RZ, RX,
-  SZ2 or RZX. Other brands: no official MIDI table found yet (Hercules' DJControl Compact
-  page support.hercules.com/?p=138 is blocked by the sandbox proxy; Numark, Inpulse and Roland DJ searches
-  found only Mixxx/Serato material). Never copy Mixxx or other GPL mappings.
+  SZ2 or RZX. Never copy Mixxx or other GPL mappings.
+- **Other brands** (own module per brand, same rules: manufacturer document only, `source`, skipped list,
+  `verified: false`; checked 2026-12):
+  - `hercules.ts`: **DJControl Compact** (Hercules "DJControl Compact MIDI Mapping Version 1.1",
+    ts.hercules.com/download/sound/manuals/DJC_Compact/DJC_Compact_MIDI_Mapping.pdf; the document writes "9x"
+    without a channel, channel 1 assumed; EQ skipped, its direction text is unclear) and **DJControl Inpulse 200**
+    (Guillemot "List of MIDI commands" V1.0, .../DJC_Inpulse200/DJControlInpulse200_MIDI_Commands_V_1_0.pdf; pads
+    skipped because the modes are only called MODE1-4, SHIFT+buttons skipped because deck A and B are both
+    listed on 94 xx) and **DJControl Inpulse 500** (Guillemot "MIDI COMMANDS" © 2022,
+    .../DJC_Inpulse500/DJControlInpulse500_MIDI_Commands.pdf; pads skipped, modes are only "Mode 1-8"; jog touch
+    skipped, listed as CC B1 08 like the tempo MSB). All three have a hardware SHIFT layer; jogs and browse are two's complement (`encoder`), so
+    jog speed per tick may differ from Pioneer boards — tune on hardware.
+  - `reloop.ts`: **Reloop Mixtour** (Reloop "MIXTOUR MIDI MAP", www.reloop.com/media/custom/upload/Reloop-Mixtour_MIDI-Map.pdf):
+    mixer strip, LOAD, headphone cue, crossfader, TRAX press; TRAX rotate skipped (encoding not stated).
+  - Not added: Inpulse 300 (no exact MIDI PDF URL found; support.hercules.com answers a Cloudflare challenge
+    to scripted clients). Roland DJ-707M "MIDI Implementation Chart" (roland.com download is a form that
+    requires accepting Roland's EULA). NI Kontrol X1 manual (native-instruments.com redirects to
+    docs.native-instruments.com, not allowlisted). Denon DJ: www.denondj.com/downloads.html links its PDFs on
+    cdn.inmusicbrands.com (not allowlisted), incl. MC4000-User-Guide-v1.2_00.pdf,
+    Denon_DJ_MCX8000_MIDI_Command_List_v1.0.pdf and LC6000-PRIME-MIDI-Specification-v1.0.pdf. Numark, Behringer CMD, Rane, Akai DJ boards: no manufacturer MIDI
+    table found.
 - One controller at a time (native bridge and Web MIDI both open a single input).
 
 ## Design rules
